@@ -249,3 +249,12 @@ Mock mode is designed for testing and demonstration. Be aware:
 - Limited error scenarios in mock data
 
 For production use with real hardware, disable mock mode (default).
+
+## How mock mode works
+
+Mock mode replaces the network socket, nothing else. `MockWebSocketAdapter` implements the same
+`WebSocketAdapter` interface as the browser and Node sockets and answers from `MockResponseManager`.
+Requests and replies travel as JSON text through the normal client code, so id matching, id-less
+throttle replies, the bare-array `systemConnections` list, heartbeats (the mock answers pings) and
+close handling behave as they do against a real JMRI. A mock client must `connect()` before it can
+answer requests.

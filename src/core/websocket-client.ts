@@ -14,7 +14,7 @@ import { MessageQueue } from './message-queue.js';
 import { ConnectionStateManager } from './connection-state-manager.js';
 import { HeartbeatManager } from './heartbeat-manager.js';
 import { ReconnectionManager } from './reconnection-manager.js';
-import { MockResponseManager } from '../mocks/index.js';
+import { MockResponseManager, MockWebSocketAdapter } from '../mocks/index.js';
 
 /**
  * Pending request tracking
@@ -42,7 +42,7 @@ export class WebSocketClient extends EventEmitter {
   private stateManager: ConnectionStateManager;
   private heartbeatManager: HeartbeatManager;
   private reconnectionManager: ReconnectionManager;
-  private mockManager?: MockResponseManager;
+  private mockServer?: MockResponseManager;
 
   // Request/response tracking
   private pendingRequests: Map<number, PendingRequest> = new Map();
@@ -62,9 +62,9 @@ export class WebSocketClient extends EventEmitter {
     this.heartbeatManager = new HeartbeatManager(options.heartbeat);
     this.reconnectionManager = new ReconnectionManager(options.reconnection);
 
-    // Initialize mock manager if mock mode is enabled
+    // Mock mode swaps the network socket for a mock JMRI; everything above the socket is unchanged
     if (options.mock.enabled) {
-      this.mockManager = new MockResponseManager({
+      this.mockServer = new MockResponseManager({
         responseDelay: options.mock.responseDelay
       });
     }
@@ -103,7 +103,7 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Connect to JMRI WebSocket server (or mock)
+   * Connect to JMRI WebSocket server (or the mock JMRI)
    */
   async connect(): Promise<void> {
     if (this.stateManager.isConnected() || this.stateManager.isConnecting()) {
@@ -113,15 +113,11 @@ export class WebSocketClient extends EventEmitter {
     this.isManualDisconnect = false;
     this.stateManager.transition(ConnectionState.CONNECTING);
 
-    // Mock mode - simulate connection
-    if (this.mockManager) {
-      return this.connectMock();
-    }
-
-    // Real WebSocket connection
     return new Promise(async (resolve, reject) => {
       try {
-        this.ws = await createWebSocketAdapter(this.url);
+        this.ws = this.mockServer
+          ? new MockWebSocketAdapter(this.mockServer)
+          : await createWebSocketAdapter(this.url);
 
         this.ws.on('open', () => {
           this.handleOpen();
@@ -162,23 +158,6 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Simulate connection in mock mode
-   */
-  private async connectMock(): Promise<void> {
-    // Simulate connection delay
-    await this.delay(10);
-
-    // Transition to connected state
-    this.handleOpen();
-
-    // Send hello message in mock mode
-    const helloResponse = await this.mockManager!.getMockResponse({ type: 'hello' });
-    if (helloResponse) {
-      this.processMessage(helloResponse as JmriMessage);
-    }
-  }
-
-  /**
    * Disconnect from JMRI WebSocket server
    */
   async disconnect(): Promise<void> {
@@ -215,19 +194,12 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Send message to JMRI (or mock)
+   * Send message to JMRI
    */
   send(message: JmriMessage): void {
     if (!this.stateManager.isConnected()) {
       // Queue message for later
       this.messageQueue.enqueue(message);
-      return;
-    }
-
-    // Mock mode - send doesn't need to do anything
-    // Responses are generated in request()
-    if (this.mockManager) {
-      this.emit('message:sent', message);
       return;
     }
 
@@ -269,24 +241,10 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Send an untyped request and wait for the reply (or the mock reply).
+   * Send an untyped request and wait for the reply.
    * Escape hatch for message types the schemas don't cover; prefer `request`.
    */
   async requestRaw<T = any>(message: JmriMessage, timeout?: number): Promise<T> {
-    // Mock mode - get response from mock manager
-    if (this.mockManager) {
-      const response = await this.mockManager.getMockResponse(message);
-      this.emit('message:sent', message);
-      if (response?.type === 'error') {
-        throw this.toJmriError(response);
-      }
-      if (response) {
-        this.processMessage(response as JmriMessage, true);
-      }
-      return response as T;
-    }
-
-    // Real mode - send request and wait for response
     // Assign message ID
     const id = this.messageIdGen.next();
     message.id = id;
@@ -377,9 +335,9 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Process a parsed message (called by both real and mock mode)
+   * Process a parsed message
    */
-  private processMessage(message: JmriMessage, isMockReply = false): void {
+  private processMessage(message: JmriMessage): void {
     this.emit('message:received', message);
 
     // Handle pong
@@ -425,9 +383,6 @@ export class WebSocketClient extends EventEmitter {
         return;
       }
     }
-
-    // A mock reply answers its request directly, so it isn't an unsolicited update
-    if (isMockReply) return;
 
     // Handle unsolicited updates (auto-subscriptions)
     this.emit('update', message);
@@ -502,10 +457,4 @@ export class WebSocketClient extends EventEmitter {
     this.pendingRequests.clear();
   }
 
-  /**
-   * Delay helper
-   */
-  private delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
-  }
 }

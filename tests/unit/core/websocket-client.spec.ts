@@ -150,7 +150,41 @@ describe('WebSocketClient in mock mode', () => {
     }));
   });
 
+  afterEach(async () => {
+    await client.disconnect();
+  });
+
+  it('answers requests through the normal wire path, over a connected mock socket', async () => {
+    await client.connect();
+    expect(client.isConnected()).toBe(true);
+    const response: any = await client.request({ type: 'turnout', data: { name: 'LT1' } } as any);
+    expect(response.id).toEqual(expect.any(Number));
+  });
+
+  it('answers a systemConnections request with a bare array, like JMRI', async () => {
+    await client.connect();
+    const connections = await client.requestList('systemConnections');
+    expect(connections.length).toBeGreaterThan(0);
+  });
+
+  it('answers pings, so the heartbeat works in mock mode', async () => {
+    await client.connect();
+    const types: string[] = [];
+    client.on('message:received', (m: any) => types.push(m.type));
+    client.send({ type: 'ping' });
+    await new Promise(r => setTimeout(r, 20));
+    expect(types).toContain('pong');
+  });
+
+  it('reports the socket closing, as a real connection does', async () => {
+    await client.connect();
+    const closed = new Promise<string>(resolve => client.once('disconnected', resolve));
+    await client.disconnect();
+    expect(await closed).toMatch(/closed/i);
+  });
+
   it('does not emit a reply as an unsolicited update, like real JMRI', async () => {
+    await client.connect();
     const updates: any[] = [];
     client.on('update', (m: any) => updates.push(m));
 
@@ -161,6 +195,7 @@ describe('WebSocketClient in mock mode', () => {
   });
 
   it('still reports the reply as a received message', async () => {
+    await client.connect();
     const received: any[] = [];
     client.on('message:received', (m: any) => received.push(m));
 
