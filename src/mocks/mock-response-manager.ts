@@ -3,7 +3,7 @@
  * Generates mock JMRI responses for testing and demo purposes
  */
 
-import { JmriMessage, PowerState, PowerMessage, ThrottleMessage, HelloMessage, PongMessage, GoodbyeMessage, TurnoutState, TurnoutMessage, LightState, LightMessage, SensorState, SensorMessage } from '../types/jmri-messages.js';
+import { JmriMessage, PowerState, PowerMessage, HelloMessage, PongMessage, GoodbyeMessage, TurnoutState, TurnoutMessage, LightState, LightMessage, SensorState, SensorMessage } from '../types/jmri-messages.js';
 import { mockData } from './mock-data.js';
 
 export interface MockResponseManagerOptions {
@@ -159,7 +159,7 @@ export class MockResponseManager {
   /**
    * Get throttle response
    */
-  private getThrottleResponse(message: JmriMessage): ThrottleMessage {
+  private getThrottleResponse(message: JmriMessage): JmriMessage {
     const data = message.data || {};
 
     // Acquire throttle

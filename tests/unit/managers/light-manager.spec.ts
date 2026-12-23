@@ -1,5 +1,4 @@
 import { LightManager } from '../../../src/managers/light-manager';
-import { WebSocketClient } from '../../../src/core/websocket-client';
 import { LightState, LightMessage } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
@@ -7,7 +6,7 @@ jest.mock('../../../src/core/websocket-client');
 
 describe('LightManager', () => {
   let lightManager: LightManager;
-  let mockClient: jest.Mocked<WebSocketClient>;
+  let mockClient: any;
 
   beforeEach(() => {
     mockClient = new EventEmitter() as any;

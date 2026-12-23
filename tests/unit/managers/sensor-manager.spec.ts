@@ -1,6 +1,5 @@
 import { JmriError } from '../../../src/types/errors';
 import { SensorManager } from '../../../src/managers/sensor-manager';
-import { WebSocketClient } from '../../../src/core/websocket-client';
 import { SensorState, SensorMessage } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
@@ -8,7 +7,7 @@ jest.mock('../../../src/core/websocket-client');
 
 describe('SensorManager', () => {
   let sensorManager: SensorManager;
-  let mockClient: jest.Mocked<WebSocketClient>;
+  let mockClient: any;
 
   beforeEach(() => {
     mockClient = new EventEmitter() as any;

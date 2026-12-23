@@ -3,7 +3,7 @@
  */
 
 import { PowerState, TurnoutState, LightState, SensorState } from './jmri-messages.js';
-import { ThrottleData } from './jmri-messages.js';
+import type { ThrottleServer } from '../generated/throttle/throttle-server.js';
 
 /**
  * Connection states
@@ -41,7 +41,7 @@ export interface EventPayloads {
 
   // Throttle events
   'throttle:acquired': string; // throttle ID
-  'throttle:updated': [throttleId: string, data: ThrottleData];
+  'throttle:updated': [throttleId: string, data: Partial<ThrottleServer>];
   'throttle:released': string; // throttle ID
   'throttle:lost': string; // throttle ID (server removed it)
 

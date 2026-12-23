@@ -1,5 +1,4 @@
 import { PowerManager } from '../../../src/managers/power-manager';
-import { WebSocketClient } from '../../../src/core/websocket-client';
 import { PowerState, PowerMessage } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
@@ -7,7 +6,7 @@ jest.mock('../../../src/core/websocket-client');
 
 describe('PowerManager', () => {
   let powerManager: PowerManager;
-  let mockClient: jest.Mocked<WebSocketClient>;
+  let mockClient: any;
 
   beforeEach(() => {
     mockClient = new EventEmitter() as any;
@@ -30,6 +29,15 @@ describe('PowerManager', () => {
       expect(mockClient.request).toHaveBeenCalledWith({
         type: 'power'
       });
+    });
+
+    it('should read a specific connection with just its prefix (no state, which would mean "set")', async () => {
+      mockClient.request.mockResolvedValue({ type: 'power', data: { name: 'LocoNet', prefix: 'L', default: false, state: PowerState.ON } });
+
+      const state = await powerManager.getPower('L');
+
+      expect(state).toBe(PowerState.ON);
+      expect(mockClient.request).toHaveBeenCalledWith({ type: 'power', data: { prefix: 'L' } });
     });
 
     it('should cache the power state', async () => {

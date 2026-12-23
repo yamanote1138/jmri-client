@@ -4,7 +4,8 @@
 
 import { EventEmitter } from 'eventemitter3';
 import { WebSocketClient } from '../core/websocket-client.js';
-import { ThrottleMessage, ThrottleData } from '../types/jmri-messages.js';
+import type { TypedReply, TypedRequest } from '../types/protocol.js';
+import type { ThrottleClient } from '../generated/throttle/throttle-client.js';
 import {
   ThrottleAcquireOptions,
   ThrottleFunctionKey,
@@ -47,16 +48,15 @@ export class ThrottleManager extends EventEmitter {
     // Generate a unique throttle name using client ID and address
     const throttleName = `${this.clientId}-${options.address}`;
 
-    const message: any = {
+    const response = await this.client.request({
       type: 'throttle',
       data: {
         name: throttleName,
         address: options.address,
+        ...(options.isLongAddress !== undefined && { isLongAddress: options.isLongAddress }),
         ...(options.prefix !== undefined && { prefix: options.prefix })
       }
-    };
-
-    const response = await this.client.request<ThrottleMessage>(message);
+    });
 
     // JMRI returns the throttle ID in the "throttle" field, or we can use our name
     const throttleId = response.data?.throttle || throttleName;
@@ -90,15 +90,13 @@ export class ThrottleManager extends EventEmitter {
       throw new Error(`Throttle not found: ${throttleId}`);
     }
 
-    const message: ThrottleMessage = {
+    await this.client.request({
       type: 'throttle',
       data: {
         throttle: throttleId,
         release: null
       }
-    };
-
-    await this.client.request<ThrottleMessage>(message);
+    });
 
     this.throttles.delete(throttleId);
     this.emit('throttle:released', throttleId);
@@ -117,7 +115,7 @@ export class ThrottleManager extends EventEmitter {
       throw new Error(`Invalid speed: ${speed}. Must be between 0.0 and 1.0`);
     }
 
-    const message: ThrottleMessage = {
+    const message: TypedRequest<'throttle'> = {
       type: 'throttle',
       data: {
         throttle: throttleId,
@@ -141,7 +139,7 @@ export class ThrottleManager extends EventEmitter {
       throw new Error(`Throttle not found: ${throttleId}`);
     }
 
-    const message: ThrottleMessage = {
+    const message: TypedRequest<'throttle'> = {
       type: 'throttle',
       data: {
         throttle: throttleId,
@@ -157,7 +155,7 @@ export class ThrottleManager extends EventEmitter {
   }
 
   /**
-   * Set throttle function (F0-F68)
+   * Set throttle function (F0-F84)
    */
   async setFunction(throttleId: string, functionKey: ThrottleFunctionKey, value: boolean): Promise<void> {
     const state = this.throttles.get(throttleId);
@@ -169,14 +167,9 @@ export class ThrottleManager extends EventEmitter {
       throw new Error(`Invalid function key: ${functionKey}`);
     }
 
-    const data: ThrottleData = {
-      throttle: throttleId,
-      [functionKey]: value
-    };
-
-    const message: ThrottleMessage = {
+    const message: TypedRequest<'throttle'> = {
       type: 'throttle',
-      data
+      data: { throttle: throttleId, [functionKey]: value } as ThrottleClient
     };
 
     // JMRI doesn't send responses for throttle control commands, just send
@@ -240,7 +233,7 @@ export class ThrottleManager extends EventEmitter {
   /**
    * Handle unsolicited throttle updates from JMRI
    */
-  private handleThrottleUpdate(message: ThrottleMessage): void {
+  private handleThrottleUpdate(message: TypedReply<'throttle'>): void {
     const throttleId = message.data?.throttle;
     if (!throttleId) {
       return;
@@ -262,11 +255,10 @@ export class ThrottleManager extends EventEmitter {
       state.forward = message.data.forward;
     }
 
-    // Update functions
-    for (let i = 0; i <= 68; i++) {
-      const key = `F${i}` as ThrottleFunctionKey;
-      if (message.data[key] !== undefined) {
-        state.functions.set(key, message.data[key]!);
+    // Update functions (whatever F-keys JMRI sent, up to F84)
+    for (const [key, value] of Object.entries(message.data)) {
+      if (isThrottleFunctionKey(key) && typeof value === 'boolean') {
+        state.functions.set(key, value);
       }
     }
 

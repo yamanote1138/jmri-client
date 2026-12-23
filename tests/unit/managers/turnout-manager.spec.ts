@@ -1,5 +1,4 @@
 import { TurnoutManager } from '../../../src/managers/turnout-manager';
-import { WebSocketClient } from '../../../src/core/websocket-client';
 import { TurnoutState, TurnoutMessage } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
@@ -7,7 +6,7 @@ jest.mock('../../../src/core/websocket-client');
 
 describe('TurnoutManager', () => {
   let turnoutManager: TurnoutManager;
-  let mockClient: jest.Mocked<WebSocketClient>;
+  let mockClient: any;
 
   beforeEach(() => {
     mockClient = new EventEmitter() as any;

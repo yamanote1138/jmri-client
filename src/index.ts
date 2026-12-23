@@ -6,6 +6,8 @@
 export { JmriClient } from './client.js';
 export { WebSocketClient } from './core/websocket-client.js';
 export { JmriError } from './types/errors.js';
+export type { ServerMessageData, ClientMessageData, MessageType } from './generated/index.js';
+export type { TypedRequest, TypedReply, RequestType, ListType, ListElement, Method } from './types/protocol.js';
 
 // Export types
 export {
@@ -24,6 +26,8 @@ export {
   SettableSensorState,
   RosterEntry,
   RosterGroup,
+  SystemConnection,
+  FunctionKey,
   TurnoutData,
   LightData,
   SensorData,
@@ -32,8 +36,6 @@ export {
   TurnoutMessage,
   LightMessage,
   SensorMessage,
-  ThrottleMessage,
-  RosterMessage,
 
   // Event types
   ConnectionState,

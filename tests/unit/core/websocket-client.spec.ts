@@ -19,7 +19,7 @@ describe('WebSocketClient response matching', () => {
     ];
     (client as any).handleMessage(JSON.stringify(reply));
 
-    const response = await pending;
+    const response: any = await pending;
     expect(response.data).toEqual(reply);
   });
 
@@ -41,7 +41,7 @@ describe('WebSocketClient response matching', () => {
     (client as any).handleMessage(JSON.stringify({ type: 'sensor', data: { name: 'IS2', state: 2 } }));
     (client as any).handleMessage(JSON.stringify({ type: 'sensor', data: { name: 'IS1', state: 4 }, id: message.id }));
 
-    const response = await pending;
+    const response: any = await pending;
     expect(response.data.name).toBe('IS1');
     expect(updates.map(u => u.data.name)).toEqual(['IS2']);
   });
@@ -56,7 +56,7 @@ describe('WebSocketClient response matching', () => {
     const reply = [{ type: 'sensor', data: { name: 'IS1', state: 4 }, id: message.id }];
     (client as any).handleMessage(JSON.stringify(reply));
 
-    const response = await pending;
+    const response: any = await pending;
     expect(response.data).toEqual(reply);
     expect(updates).toHaveLength(1);
   });
@@ -70,7 +70,7 @@ describe('WebSocketClient response matching', () => {
     (client as any).handleMessage(JSON.stringify({ type: 'sensor', data: { name: 'IS1', state: 4 } }));
     (client as any).handleMessage(JSON.stringify({ type: 'sensor', data: { name: 'IS1', state: 2 }, id: message.id }));
 
-    const response = await pending;
+    const response: any = await pending;
     expect(response.data.state).toBe(2);
     expect(updates.map(u => u.data.state)).toEqual([4]);
   });
@@ -81,7 +81,7 @@ describe('WebSocketClient response matching', () => {
 
     (client as any).handleMessage(JSON.stringify({ type: 'throttle', data: { throttle: 'c1-3', address: 3 } }));
 
-    const response = await pending;
+    const response: any = await pending;
     expect(response.data.address).toBe(3);
   });
 
@@ -124,7 +124,7 @@ describe('WebSocketClient response matching', () => {
 
     (client as any).handleMessage(JSON.stringify({ type: 'throttle', data: { throttle: 'c1-3', release: null } }));
 
-    const response = await pending;
+    const response: any = await pending;
     expect(response.data.throttle).toBe('c1-3');
   });
 
@@ -134,7 +134,7 @@ describe('WebSocketClient response matching', () => {
 
     (client as any).handleMessage(JSON.stringify({ type: 'power', data: { name: 'LocoNet', state: 2 } }));
 
-    const response = await pending;
+    const response: any = await pending;
     expect(response.data.state).toBe(2);
   });
 });
@@ -154,7 +154,7 @@ describe('WebSocketClient in mock mode', () => {
     const updates: any[] = [];
     client.on('update', (m: any) => updates.push(m));
 
-    const response = await client.request({ type: 'turnout', data: { name: 'LT1' } } as any);
+    const response: any = await client.request({ type: 'turnout', data: { name: 'LT1' } } as any);
 
     expect(response.data.name).toBe('LT1');
     expect(updates).toEqual([]);
@@ -170,3 +170,81 @@ describe('WebSocketClient in mock mode', () => {
   });
 });
 
+
+describe('WebSocketClient.requestList', () => {
+  let client: WebSocketClient;
+  let sent: any[];
+
+  beforeEach(() => {
+    client = new WebSocketClient(mergeOptions({ autoConnect: false, heartbeat: { enabled: false } }));
+    sent = [];
+    jest.spyOn(client as any, 'send').mockImplementation((m: any) => { sent.push(m); });
+  });
+
+  it('unwraps a list of {type, data} elements into their payloads', async () => {
+    const pending = client.requestList('sensor');
+    const id = sent[0].id;
+
+    (client as any).handleMessage(JSON.stringify({
+      type: 'list',
+      data: [
+        { type: 'sensor', data: { name: 'IS1', state: 2 } },
+        { type: 'sensor', data: { name: 'IS2', state: 4 } }
+      ],
+      id
+    }));
+
+    const sensors = await pending;
+    expect(sent[0]).toMatchObject({ type: 'sensor', method: 'list' });
+    expect(sent[0].data).toBeUndefined();
+    expect(sensors.map(s => s.name)).toEqual(['IS1', 'IS2']);
+  });
+
+  it('unwraps a bare-array reply (systemConnections) into payloads', async () => {
+    const pending = client.requestList('systemConnections');
+    const id = sent[0].id;
+
+    (client as any).handleMessage(JSON.stringify([
+      { type: 'systemConnection', data: { name: 'LocoNet', prefix: 'L' }, id },
+      { type: 'systemConnection', data: { name: 'Internal', prefix: 'I' }, id }
+    ]));
+
+    const connections = await pending;
+    expect(connections.map(c => c.prefix)).toEqual(['L', 'I']);
+  });
+
+  it('sends a roster filter in data, where JMRI reads it', async () => {
+    const pending = client.requestList('roster', { group: 'Steam' });
+    const id = sent[0].id;
+
+    (client as any).handleMessage(JSON.stringify({ type: 'list', data: [], id }));
+
+    expect(await pending).toEqual([]);
+    expect(sent[0]).toMatchObject({ type: 'roster', method: 'list', data: { group: 'Steam' } });
+    expect(sent[0].params).toBeUndefined();
+  });
+
+  it('returns an empty list when JMRI sends no data', async () => {
+    const pending = client.requestList('light', 1000);
+    (client as any).handleMessage(JSON.stringify({ type: 'list', id: sent[0].id }));
+    expect(await pending).toEqual([]);
+  });
+});
+
+describe('WebSocketClient.request typing', () => {
+  // Never called: these only have to compile (ts-jest type-checks this file).
+  it('types requests and replies from the JMRI schemas', () => {
+    const client = new WebSocketClient(mergeOptions({ autoConnect: false, heartbeat: { enabled: false } }));
+    const neverRun = async () => {
+      const reply = await client.request({ type: 'turnout', method: 'post', data: { name: 'LT1', state: 4 } });
+      const state: 0 | 2 | 4 | 8 = reply.data.state;
+      void state;
+
+      // @ts-expect-error clients may not set a turnout to 8 (INCONSISTENT); the client schema only allows 0, 2, 4
+      await client.request({ type: 'turnout', data: { name: 'LT1', state: 8 } });
+      // @ts-expect-error a turnout request needs a name
+      await client.request({ type: 'turnout', data: { state: 2 } });
+    };
+    expect(typeof neverRun).toBe('function');
+  });
+});

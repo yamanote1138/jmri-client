@@ -1,7 +1,24 @@
 /**
  * JMRI WebSocket Protocol Message Types
- * Based on JMRI JSON protocol specification
+ * Payload types come from JMRI's JSON schemas (see src/generated); the enums and
+ * helpers here give the schema's state numbers readable names.
  */
+
+import type { RosterEntryServer } from '../generated/roster/rosterEntry-server.js';
+import type { RosterGroupServer } from '../generated/roster/rosterGroup-server.js';
+import type { SystemConnectionServer } from '../generated/util/systemConnection-server.js';
+
+/** A locomotive roster entry */
+export type RosterEntry = RosterEntryServer;
+
+/** A function key defined on a roster entry (label, lockable, icons) */
+export type FunctionKey = RosterEntryServer['functionKeys'][number];
+
+/** A roster group and how many entries it holds */
+export type RosterGroup = RosterGroupServer;
+
+/** A configured JMRI hardware connection */
+export type SystemConnection = SystemConnectionServer;
 
 /**
  * Base message structure for JMRI WebSocket communication
@@ -58,204 +75,6 @@ export interface PowerData {
 export interface PowerMessage extends JmriMessage {
   type: 'power';
   data?: PowerData;
-}
-
-/**
- * System connection data (from JMRI systemConnections list)
- */
-export interface SystemConnectionData {
-  name: string;
-  prefix: string;
-  userName?: string;
-}
-
-/**
- * System connections message
- */
-export interface SystemConnectionsMessage extends JmriMessage {
-  type: 'systemConnections';
-  data?: SystemConnectionData | SystemConnectionData[];
-}
-
-/**
- * Throttle data structure
- */
-export interface ThrottleData {
-  address?: number | string;
-  throttle?: string;
-  speed?: number;
-  forward?: boolean;
-  release?: null;
-  status?: string;
-  prefix?: string;
-  // Function keys F0-F68
-  F0?: boolean;
-  F1?: boolean;
-  F2?: boolean;
-  F3?: boolean;
-  F4?: boolean;
-  F5?: boolean;
-  F6?: boolean;
-  F7?: boolean;
-  F8?: boolean;
-  F9?: boolean;
-  F10?: boolean;
-  F11?: boolean;
-  F12?: boolean;
-  F13?: boolean;
-  F14?: boolean;
-  F15?: boolean;
-  F16?: boolean;
-  F17?: boolean;
-  F18?: boolean;
-  F19?: boolean;
-  F20?: boolean;
-  F21?: boolean;
-  F22?: boolean;
-  F23?: boolean;
-  F24?: boolean;
-  F25?: boolean;
-  F26?: boolean;
-  F27?: boolean;
-  F28?: boolean;
-  F29?: boolean;
-  F30?: boolean;
-  F31?: boolean;
-  F32?: boolean;
-  F33?: boolean;
-  F34?: boolean;
-  F35?: boolean;
-  F36?: boolean;
-  F37?: boolean;
-  F38?: boolean;
-  F39?: boolean;
-  F40?: boolean;
-  F41?: boolean;
-  F42?: boolean;
-  F43?: boolean;
-  F44?: boolean;
-  F45?: boolean;
-  F46?: boolean;
-  F47?: boolean;
-  F48?: boolean;
-  F49?: boolean;
-  F50?: boolean;
-  F51?: boolean;
-  F52?: boolean;
-  F53?: boolean;
-  F54?: boolean;
-  F55?: boolean;
-  F56?: boolean;
-  F57?: boolean;
-  F58?: boolean;
-  F59?: boolean;
-  F60?: boolean;
-  F61?: boolean;
-  F62?: boolean;
-  F63?: boolean;
-  F64?: boolean;
-  F65?: boolean;
-  F66?: boolean;
-  F67?: boolean;
-  F68?: boolean;
-}
-
-/**
- * Throttle message
- */
-export interface ThrottleMessage extends JmriMessage {
-  type: 'throttle';
-  data: ThrottleData;
-}
-
-/**
- * Function key definition
- */
-export interface FunctionKey {
-  name: string;
-  label: string | null;
-  lockable: boolean;
-  icon: string | null;
-  selectedIcon: string | null;
-}
-
-/**
- * Roster entry data
- */
-export interface RosterEntry {
-  name: string;
-  address: string;
-  isLongAddress: boolean;
-  road?: string;
-  number?: string;
-  mfg?: string;
-  decoderModel?: string;
-  decoderFamily?: string;
-  model?: string;
-  comment?: string;
-  maxSpeedPct?: number;
-  image?: string | null;
-  icon?: string | null;
-  shuntingFunction?: string;
-  owner?: string;
-  dateModified?: string;
-  functionKeys?: FunctionKey[];
-  attributes?: any[];
-  rosterGroups?: string[];
-}
-
-/**
- * Roster entry wrapper (as returned by JMRI server)
- */
-export interface RosterEntryWrapper {
-  type: 'rosterEntry';
-  data: RosterEntry;
-  id: number;
-}
-
-/**
- * Roster response (array of roster entries)
- */
-export type RosterResponse = RosterEntryWrapper[];
-
-/**
- * Roster message (deprecated - kept for backward compatibility)
- */
-export interface RosterMessage extends JmriMessage {
-  type: 'roster';
-  method: 'list';
-  data?: RosterResponse;
-}
-
-/**
- * Legacy roster data structure (deprecated - kept for backward compatibility)
- * @deprecated Use RosterResponse instead
- */
-export interface RosterData {
-  [key: string]: RosterEntry;
-}
-
-export interface RosterGroup {
-  name: string;
-  length: number;
-}
-
-export interface RosterGroupWrapper {
-  type: 'rosterGroup';
-  data: RosterGroup;
-}
-
-export interface RosterGroupMessage extends JmriMessage {
-  type: 'rosterGroup';
-  method: 'list';
-  data?: RosterGroupWrapper[];
-}
-
-export interface RosterMessageWithParams extends JmriMessage {
-  type: 'roster';
-  method: 'list';
-  params?: { group: string };
-  data?: RosterResponse;
 }
 
 /**
@@ -450,19 +269,3 @@ export interface ErrorMessage extends JmriMessage {
     message: string;
   };
 }
-
-/**
- * Union type of all possible JMRI messages
- */
-export type AnyJmriMessage =
-  | PowerMessage
-  | ThrottleMessage
-  | RosterMessage
-  | TurnoutMessage
-  | LightMessage
-  | SystemConnectionsMessage
-  | PingMessage
-  | PongMessage
-  | HelloMessage
-  | GoodbyeMessage
-  | ErrorMessage;

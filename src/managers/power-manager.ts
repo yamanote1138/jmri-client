@@ -4,7 +4,8 @@
 
 import { EventEmitter } from 'eventemitter3';
 import { WebSocketClient } from '../core/websocket-client.js';
-import { PowerState, PowerMessage } from '../types/jmri-messages.js';
+import { PowerState } from '../types/jmri-messages.js';
+import type { TypedReply } from '../types/protocol.js';
 
 /**
  * Manages track power control
@@ -30,12 +31,10 @@ export class PowerManager extends EventEmitter {
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
    */
   async getPower(prefix?: string): Promise<PowerState> {
-    const message: PowerMessage = {
+    const response = await this.client.request({
       type: 'power',
-      ...(prefix !== undefined && { data: { state: PowerState.UNKNOWN, prefix } })
-    };
-
-    const response = await this.client.request<PowerMessage>(message);
+      ...(prefix !== undefined && { data: { prefix } })
+    });
 
     if (response.data?.state !== undefined) {
       this.currentState = response.data.state;
@@ -50,13 +49,11 @@ export class PowerManager extends EventEmitter {
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
    */
   async setPower(state: PowerState, prefix?: string): Promise<void> {
-    const message: PowerMessage = {
+    await this.client.request({
       type: 'power',
       method: 'post',
       data: { state, ...(prefix !== undefined && { prefix }) }
-    };
-
-    await this.client.request<PowerMessage>(message);
+    });
 
     const oldState = this.currentState;
     this.currentState = state;
@@ -92,7 +89,7 @@ export class PowerManager extends EventEmitter {
   /**
    * Handle unsolicited power updates from JMRI
    */
-  private handlePowerUpdate(message: PowerMessage): void {
+  private handlePowerUpdate(message: TypedReply<'power'>): void {
     if (message.data?.state !== undefined) {
       const oldState = this.currentState;
       this.currentState = message.data.state;

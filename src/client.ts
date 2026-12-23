@@ -12,7 +12,7 @@ import { LightManager } from './managers/light-manager.js';
 import { SensorManager } from './managers/sensor-manager.js';
 import { SystemConnectionsManager } from './managers/system-connections-manager.js';
 import { JmriClientOptions, PartialClientOptions, mergeOptions } from './types/client-options.js';
-import { PowerState, RosterEntryWrapper, RosterGroup, TurnoutState, TurnoutData, LightState, LightData, SensorState, SettableSensorState, SensorData, SystemConnectionData } from './types/jmri-messages.js';
+import { PowerState, RosterEntry, RosterGroup, TurnoutState, TurnoutData, LightState, LightData, SensorState, SettableSensorState, SensorData, SystemConnection } from './types/jmri-messages.js';
 import { ConnectionState } from './types/events.js';
 import { ThrottleAcquireOptions, ThrottleFunctionKey, ThrottleState } from './types/throttle.js';
 
@@ -206,7 +206,7 @@ export class JmriClient extends EventEmitter {
    * await client.powerOn('L'); // power on via LocoNet only
    * ```
    */
-  async getSystemConnections(): Promise<SystemConnectionData[]> {
+  async getSystemConnections(): Promise<SystemConnection[]> {
     return this.systemConnectionsManager.getSystemConnections();
   }
 
@@ -217,28 +217,28 @@ export class JmriClient extends EventEmitter {
   /**
    * Get all roster entries
    */
-  async getRoster(): Promise<RosterEntryWrapper[]> {
+  async getRoster(): Promise<RosterEntry[]> {
     return this.rosterManager.getRoster();
   }
 
   /**
    * Get roster entry by name
    */
-  async getRosterEntryByName(name: string): Promise<RosterEntryWrapper | undefined> {
+  async getRosterEntryByName(name: string): Promise<RosterEntry | undefined> {
     return this.rosterManager.getRosterEntryByName(name);
   }
 
   /**
    * Get roster entry by address
    */
-  async getRosterEntryByAddress(address: string | number): Promise<RosterEntryWrapper | undefined> {
+  async getRosterEntryByAddress(address: string | number): Promise<RosterEntry | undefined> {
     return this.rosterManager.getRosterEntryByAddress(address);
   }
 
   /**
    * Search roster by partial name match
    */
-  async searchRoster(query: string): Promise<RosterEntryWrapper[]> {
+  async searchRoster(query: string): Promise<RosterEntry[]> {
     return this.rosterManager.searchRoster(query);
   }
 
@@ -252,7 +252,7 @@ export class JmriClient extends EventEmitter {
   /**
    * Get roster entries belonging to a specific group
    */
-  async getRosterEntriesByGroup(group: string): Promise<RosterEntryWrapper[]> {
+  async getRosterEntriesByGroup(group: string): Promise<RosterEntry[]> {
     return this.rosterManager.getRosterEntriesByGroup(group);
   }
 

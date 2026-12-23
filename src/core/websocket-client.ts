@@ -5,10 +5,11 @@
 import { EventEmitter } from 'eventemitter3';
 import { createWebSocketAdapter, WebSocketAdapter } from './websocket-adapter.js';
 import { JmriClientOptions } from '../types/client-options.js';
-import { JmriMessage, AnyJmriMessage, GoodbyeMessage } from '../types/jmri-messages.js';
+import { JmriMessage, GoodbyeMessage } from '../types/jmri-messages.js';
 import { ConnectionState } from '../types/events.js';
 import { MessageIdGenerator } from '../utils/message-id.js';
 import { JmriError } from '../types/errors.js';
+import type { RequestType, TypedRequest, TypedReply, ListType, ListElement, ListFilter } from '../types/protocol.js';
 import { MessageQueue } from './message-queue.js';
 import { ConnectionStateManager } from './connection-state-manager.js';
 import { HeartbeatManager } from './heartbeat-manager.js';
@@ -173,7 +174,7 @@ export class WebSocketClient extends EventEmitter {
     // Send hello message in mock mode
     const helloResponse = await this.mockManager!.getMockResponse({ type: 'hello' });
     if (helloResponse) {
-      this.processMessage(helloResponse as AnyJmriMessage);
+      this.processMessage(helloResponse as JmriMessage);
     }
   }
 
@@ -240,9 +241,36 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Send request and wait for response (or get mock response)
+   * List every object of a type. JMRI may answer with an array of `{type, data}` messages
+   * or a bare array; either way the element payloads are returned unwrapped.
+   * Filters (e.g. roster `group`) go in `data`, as the schemas specify.
    */
-  async request<T = any>(message: JmriMessage, timeout?: number): Promise<T> {
+  async requestList<L extends ListType>(
+    listType: L,
+    ...args: [ListFilter<L>] extends [never] ? [timeout?: number] : [filter?: ListFilter<L>, timeout?: number]
+  ): Promise<ListElement<L>[]> {
+    const [filter, timeout] = (args.length > 1 || typeof args[0] === 'object' ? args : [undefined, args[0]]) as [object | undefined, number | undefined];
+    const message: JmriMessage = { type: listType, method: 'list', ...(filter && { data: filter }) };
+    const response = await this.requestRaw<any>(message, timeout);
+    const raw = response?.data;
+    const entries: any[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    return entries.map(e => e?.data ?? e);
+  }
+
+  /**
+   * Send a request and wait for JMRI's reply. Request and reply are typed from the
+   * JMRI schemas for the message `type`. For types without a schema, or to bypass
+   * checking deliberately, use `requestRaw`.
+   */
+  async request<K extends RequestType>(message: TypedRequest<K>, timeout?: number): Promise<TypedReply<K>> {
+    return this.requestRaw<TypedReply<K>>(message as JmriMessage, timeout);
+  }
+
+  /**
+   * Send an untyped request and wait for the reply (or the mock reply).
+   * Escape hatch for message types the schemas don't cover; prefer `request`.
+   */
+  async requestRaw<T = any>(message: JmriMessage, timeout?: number): Promise<T> {
     // Mock mode - get response from mock manager
     if (this.mockManager) {
       const response = await this.mockManager.getMockResponse(message);
@@ -251,7 +279,7 @@ export class WebSocketClient extends EventEmitter {
         throw this.toJmriError(response);
       }
       if (response) {
-        this.processMessage(response as AnyJmriMessage, true);
+        this.processMessage(response as JmriMessage, true);
       }
       return response as T;
     }
@@ -337,7 +365,7 @@ export class WebSocketClient extends EventEmitter {
     try {
       const parsed = JSON.parse(data);
       // JMRI answers some lists (e.g. systemConnections) with a bare array carrying the id on each element
-      const message: AnyJmriMessage = Array.isArray(parsed)
+      const message: JmriMessage = Array.isArray(parsed)
         ? { type: 'list', data: parsed, id: parsed[0]?.id } as any
         : parsed;
       this.processMessage(message);
@@ -349,7 +377,7 @@ export class WebSocketClient extends EventEmitter {
   /**
    * Process a parsed message (called by both real and mock mode)
    */
-  private processMessage(message: AnyJmriMessage, isMockReply = false): void {
+  private processMessage(message: JmriMessage, isMockReply = false): void {
     this.emit('message:received', message);
 
     // Handle pong

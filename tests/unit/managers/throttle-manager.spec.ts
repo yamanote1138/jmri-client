@@ -1,13 +1,11 @@
 import { ThrottleManager } from '../../../src/managers/throttle-manager';
-import { WebSocketClient } from '../../../src/core/websocket-client';
-import { ThrottleMessage } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
 jest.mock('../../../src/core/websocket-client');
 
 describe('ThrottleManager', () => {
   let throttleManager: ThrottleManager;
-  let mockClient: jest.Mocked<WebSocketClient>;
+  let mockClient: any;
 
   beforeEach(() => {
     mockClient = new EventEmitter() as any;
@@ -18,7 +16,7 @@ describe('ThrottleManager', () => {
 
   describe('acquireThrottle', () => {
     it('should acquire throttle and return ID', async () => {
-      const response: ThrottleMessage = {
+      const response: any = {
         type: 'throttle',
         data: {
           throttle: 'CSX754',
@@ -284,8 +282,14 @@ describe('ThrottleManager', () => {
 
     it('should throw error for invalid function key', async () => {
       await expect(
-        throttleManager.setFunction('CSX754', 'F69' as any, true)
+        throttleManager.setFunction('CSX754', 'F85' as any, true)
       ).rejects.toThrow('Invalid function key');
+    });
+
+    it('should accept function keys up to F84 (the schema maximum, used by TMCC)', async () => {
+      await throttleManager.setFunction('CSX754', 'F84', true);
+
+      expect(throttleManager.getThrottleState('CSX754')?.functions.get('F84')).toBe(true);
     });
 
     it('should throw error for non-existent throttle', async () => {
@@ -432,7 +436,7 @@ describe('ThrottleManager', () => {
         done();
       });
 
-      const message: ThrottleMessage = {
+      const message: any = {
         type: 'throttle',
         data: {
           throttle: 'CSX754',
@@ -444,7 +448,7 @@ describe('ThrottleManager', () => {
     });
 
     it('should update throttle state from unsolicited updates', () => {
-      const message: ThrottleMessage = {
+      const message: any = {
         type: 'throttle',
         data: {
           throttle: 'CSX754',
@@ -468,7 +472,7 @@ describe('ThrottleManager', () => {
         done();
       });
 
-      const message: ThrottleMessage = {
+      const message: any = {
         type: 'throttle',
         data: {
           throttle: 'UnknownThrottle',
