@@ -142,15 +142,17 @@ When no prefix is supplied the command routes to JMRI's default connection manag
 ```typescript
 import { JmriClient } from 'jmri-client';
 import type { PartialClientOptions } from 'jmri-client';
+import type { EventEmitter } from 'eventemitter3';
 
 class MyExtendedClient extends JmriClient {
   constructor(options?: PartialClientOptions) {
     super(options);
 
-    // this.wsClient is available — use it to send/receive JMRI JSON messages
+    // this.wsClient is available — use it to send/receive JMRI JSON messages.
+    // Events are typed, so emit your own through an untyped view of the emitter.
     this.wsClient.on('update', (message: any) => {
       if (message.type === 'block') {
-        this.emit('block:changed', message.data.name, message.data.state);
+        (this as unknown as EventEmitter).emit('block:changed', message.data.name, message.data.state);
       }
     });
   }

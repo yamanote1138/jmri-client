@@ -13,7 +13,7 @@ import { SensorManager } from './managers/sensor-manager.js';
 import { SystemConnectionsManager } from './managers/system-connections-manager.js';
 import { JmriClientOptions, PartialClientOptions, mergeOptions } from './types/client-options.js';
 import { PowerState, RosterEntry, RosterGroup, TurnoutState, TurnoutData, LightState, LightData, SensorState, SettableSensorState, SensorData, SystemConnection } from './types/jmri-messages.js';
-import { ConnectionState } from './types/events.js';
+import { ConnectionState, EventArgs } from './types/events.js';
 import type { HelloServer } from './generated/util/hello-server.js';
 import { checkCompatibility, CompatibilityResult, JmriCompatibilityError } from './core/compatibility.js';
 import { ThrottleAcquireOptions, ThrottleFunctionKey, ThrottleState } from './types/throttle.js';
@@ -22,7 +22,7 @@ import { ThrottleAcquireOptions, ThrottleFunctionKey, ThrottleState } from './ty
  * JMRI WebSocket Client
  * Provides event-driven interface to JMRI with throttle control
  */
-export class JmriClient extends EventEmitter {
+export class JmriClient extends EventEmitter<EventArgs> {
   private options: JmriClientOptions;
   protected wsClient: WebSocketClient;
   private powerManager: PowerManager;
@@ -76,6 +76,7 @@ export class JmriClient extends EventEmitter {
       this.emit('reconnecting', attempt, delay)
     );
     this.wsClient.on('reconnected', () => this.emit('reconnected'));
+    this.wsClient.on('debug', (message: string) => this.emit('debug', message));
     this.wsClient.on('reconnectionFailed', (attempts: number) =>
       this.emit('reconnectionFailed', attempts)
     );

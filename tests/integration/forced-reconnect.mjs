@@ -28,7 +28,7 @@ console.log('4. Monitor reconnection attempts');
 console.log('5. Verify reconnection succeeds\n');
 
 const client = new JmriClient({
-  host: 'raspi-jmri.local',
+  host: process.env.JMRI_HOST ?? 'localhost',
   port: 12080,
   autoConnect: false,
   reconnection: {

@@ -31,6 +31,8 @@ const client = new JmriClient({
 
 ## Events
 
+Events are typed: `client.on('throttle:updated', (id, data) => …)` knows its argument types, and an unknown event name is a compile error. (`EventPayloads` lists them all.)
+
 ```typescript
 // Connection events
 client.on('connected', () => { });                  // socket is open

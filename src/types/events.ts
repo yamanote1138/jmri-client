@@ -26,8 +26,10 @@ export interface EventPayloads {
   'disconnected': string; // reason
   'reconnecting': [attempt: number, delay: number];
   'reconnected': void;
+  'reconnectionFailed': number; // attempts made
   'connectionStateChanged': ConnectionState;
   'error': Error;
+  'debug': string; // reconnection progress, for logging
 
   // Server events
   'hello': HelloServer; // JMRI's greeting, sent on every (re)connect
@@ -57,9 +59,20 @@ export interface EventPayloads {
   'heartbeat:timeout': void;
 
   // Message events
-  'message:sent': any;
-  'message:received': any;
+  'message:sent': [message: any];
+  'message:received': [message: any];
 }
+
+/**
+ * Listener arguments for each event, as EventEmitter wants them
+ */
+export type EventArgs = {
+  [K in keyof EventPayloads]: [EventPayloads[K]] extends [void]
+    ? []
+    : EventPayloads[K] extends unknown[]
+    ? EventPayloads[K]
+    : [EventPayloads[K]];
+};
 
 /**
  * Event listener type
