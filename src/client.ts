@@ -88,8 +88,8 @@ export class JmriClient extends EventEmitter {
     this.wsClient.on('hello', (data: HelloServer) => this.handleHello(data));
 
     // Forward events from managers
-    this.powerManager.on('power:changed', (state: PowerState) =>
-      this.emit('power:changed', state)
+    this.powerManager.on('power:changed', (state: PowerState, prefix?: string) =>
+      this.emit('power:changed', state, prefix)
     );
     this.turnoutManager.on('turnout:changed', (name: string, state: TurnoutState) =>
       this.emit('turnout:changed', name, state)
@@ -203,8 +203,9 @@ export class JmriClient extends EventEmitter {
    * Set track power state
    * @param state - The desired power state
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
+   * @returns The state JMRI reports in its reply
    */
-  async setPower(state: PowerState, prefix?: string): Promise<void> {
+  async setPower(state: PowerState, prefix?: string): Promise<PowerState> {
     return this.powerManager.setPower(state, prefix);
   }
 
@@ -212,7 +213,7 @@ export class JmriClient extends EventEmitter {
    * Turn track power on
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
    */
-  async powerOn(prefix?: string): Promise<void> {
+  async powerOn(prefix?: string): Promise<PowerState> {
     return this.powerManager.powerOn(prefix);
   }
 
@@ -220,7 +221,7 @@ export class JmriClient extends EventEmitter {
    * Turn track power off
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
    */
-  async powerOff(prefix?: string): Promise<void> {
+  async powerOff(prefix?: string): Promise<PowerState> {
     return this.powerManager.powerOff(prefix);
   }
 

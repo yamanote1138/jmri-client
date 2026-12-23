@@ -34,7 +34,7 @@ export interface EventPayloads {
   'compatibility': CompatibilityResult; // how the server's JMRI version compares with what this client supports
 
   // Power events
-  'power:changed': PowerState;
+  'power:changed': [state: PowerState, prefix?: string]; // prefix of the connection that changed
 
   // Turnout events
   'turnout:changed': [name: string, state: TurnoutState];

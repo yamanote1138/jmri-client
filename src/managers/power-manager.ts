@@ -12,7 +12,10 @@ import type { TypedReply } from '../types/protocol.js';
  */
 export class PowerManager extends EventEmitter {
   private client: WebSocketClient;
-  private currentState: PowerState = PowerState.UNKNOWN;
+  /** Last state JMRI reported for each connection, by prefix */
+  private states: Map<string, PowerState> = new Map();
+  /** Prefix of the connection JMRI treats as the default */
+  private defaultPrefix: string | undefined;
 
   constructor(client: WebSocketClient) {
     super();
@@ -21,7 +24,7 @@ export class PowerManager extends EventEmitter {
     // Listen for power updates
     this.client.on('update', (message: any) => {
       if (message.type === 'power') {
-        this.handlePowerUpdate(message);
+        this.record(message.data);
       }
     });
   }
@@ -36,67 +39,67 @@ export class PowerManager extends EventEmitter {
       ...(prefix !== undefined && { data: { prefix } })
     });
 
-    if (response.data?.state !== undefined) {
-      this.currentState = response.data.state;
-    }
-
-    return this.currentState;
+    return this.record(response.data, prefix) ?? PowerState.UNKNOWN;
   }
 
   /**
    * Set track power state
    * @param state - The desired power state
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
+   * @returns The state JMRI reports in its reply
    */
-  async setPower(state: PowerState, prefix?: string): Promise<void> {
-    await this.client.request({
+  async setPower(state: PowerState, prefix?: string): Promise<PowerState> {
+    const response = await this.client.request({
       type: 'power',
       method: 'post',
       data: { state, ...(prefix !== undefined && { prefix }) }
     });
 
-    const oldState = this.currentState;
-    this.currentState = state;
-
-    if (oldState !== this.currentState) {
-      this.emit('power:changed', this.currentState);
-    }
+    return this.record(response.data, prefix) ?? state;
   }
 
   /**
    * Turn track power on
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
    */
-  async powerOn(prefix?: string): Promise<void> {
-    await this.setPower(PowerState.ON, prefix);
+  async powerOn(prefix?: string): Promise<PowerState> {
+    return this.setPower(PowerState.ON, prefix);
   }
 
   /**
    * Turn track power off
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
    */
-  async powerOff(prefix?: string): Promise<void> {
-    await this.setPower(PowerState.OFF, prefix);
+  async powerOff(prefix?: string): Promise<PowerState> {
+    return this.setPower(PowerState.OFF, prefix);
   }
 
   /**
-   * Get cached power state (no network request)
+   * Last power state JMRI reported (no network request)
+   * @param prefix - Connection prefix; omit for the default connection
    */
-  getCachedState(): PowerState {
-    return this.currentState;
+  getCachedState(prefix?: string): PowerState {
+    return this.states.get(prefix ?? this.defaultPrefix ?? '') ?? PowerState.UNKNOWN;
   }
 
   /**
-   * Handle unsolicited power updates from JMRI
+   * Remember the state in a power message from JMRI and announce a change.
+   * Returns the reported state, if the message had one.
    */
-  private handlePowerUpdate(message: TypedReply<'power'>): void {
-    if (message.data?.state !== undefined) {
-      const oldState = this.currentState;
-      this.currentState = message.data.state;
-
-      if (oldState !== this.currentState) {
-        this.emit('power:changed', this.currentState);
-      }
+  private record(data: TypedReply<'power'>['data'] | undefined, requestedPrefix?: string): PowerState | undefined {
+    if (data?.state === undefined) {
+      return undefined;
     }
+    const prefix = data.prefix ?? requestedPrefix ?? '';
+    if (data.default) {
+      this.defaultPrefix = prefix;
+    }
+
+    const previous = this.states.get(prefix) ?? PowerState.UNKNOWN;
+    this.states.set(prefix, data.state);
+    if (previous !== data.state) {
+      this.emit('power:changed', data.state, prefix || undefined);
+    }
+    return data.state;
   }
 }

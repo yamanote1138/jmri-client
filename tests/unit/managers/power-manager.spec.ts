@@ -8,6 +8,10 @@ describe('PowerManager', () => {
   let powerManager: PowerManager;
   let mockClient: any;
 
+  /** JMRI answers a power post with the resulting state */
+  const confirmRequests = () =>
+    mockClient.request.mockImplementation(async (m: any) => ({ type: 'power', data: { state: m.data?.state } }));
+
   beforeEach(() => {
     mockClient = new EventEmitter() as any;
     mockClient.request = jest.fn();
@@ -57,7 +61,7 @@ describe('PowerManager', () => {
 
   describe('setPower', () => {
     it('should set power state', async () => {
-      mockClient.request.mockResolvedValue({});
+      confirmRequests();
 
       await powerManager.setPower(PowerState.ON);
 
@@ -69,7 +73,7 @@ describe('PowerManager', () => {
     });
 
     it('should update cached state', async () => {
-      mockClient.request.mockResolvedValue({});
+      confirmRequests();
 
       await powerManager.setPower(PowerState.ON);
 
@@ -77,7 +81,7 @@ describe('PowerManager', () => {
     });
 
     it('should emit power:changed event when state changes', async () => {
-      mockClient.request.mockResolvedValue({});
+      confirmRequests();
 
       const spy = jest.fn();
       powerManager.on('power:changed', spy);
@@ -85,11 +89,11 @@ describe('PowerManager', () => {
       await powerManager.setPower(PowerState.ON);
 
       expect(spy).toHaveBeenCalledTimes(1);
-      expect(spy).toHaveBeenCalledWith(PowerState.ON);
+      expect(spy).toHaveBeenCalledWith(PowerState.ON, undefined);
     });
 
     it('should not emit power:changed event if state has not changed', async () => {
-      mockClient.request.mockResolvedValue({});
+      confirmRequests();
 
       // Set initial state
       await powerManager.setPower(PowerState.ON);
@@ -106,7 +110,7 @@ describe('PowerManager', () => {
 
   describe('powerOn', () => {
     it('should set power to ON', async () => {
-      mockClient.request.mockResolvedValue({});
+      confirmRequests();
 
       await powerManager.powerOn();
 
@@ -120,7 +124,7 @@ describe('PowerManager', () => {
 
   describe('powerOff', () => {
     it('should set power to OFF', async () => {
-      mockClient.request.mockResolvedValue({});
+      confirmRequests();
 
       await powerManager.powerOff();
 
@@ -182,8 +186,30 @@ describe('PowerManager', () => {
       });
 
       expect(spy).toHaveBeenCalledTimes(2);
-      expect(spy).toHaveBeenNthCalledWith(1, PowerState.ON);
-      expect(spy).toHaveBeenNthCalledWith(2, PowerState.OFF);
+      expect(spy).toHaveBeenNthCalledWith(1, PowerState.ON, undefined);
+      expect(spy).toHaveBeenNthCalledWith(2, PowerState.OFF, undefined);
+    });
+  });
+
+  describe('several connections', () => {
+    it('keeps a state for each connection and reports which one changed', () => {
+      const spy = jest.fn();
+      powerManager.on('power:changed', spy);
+
+      mockClient.emit('update', { type: 'power', data: { prefix: 'D', default: true, state: PowerState.ON } });
+      mockClient.emit('update', { type: 'power', data: { prefix: 'L', default: false, state: PowerState.OFF } });
+
+      expect(spy).toHaveBeenNthCalledWith(1, PowerState.ON, 'D');
+      expect(spy).toHaveBeenNthCalledWith(2, PowerState.OFF, 'L');
+      expect(powerManager.getCachedState()).toBe(PowerState.ON);
+      expect(powerManager.getCachedState('L')).toBe(PowerState.OFF);
+      expect(powerManager.getCachedState('X')).toBe(PowerState.UNKNOWN);
+    });
+
+    it('returns the state JMRI confirms, not the one requested', async () => {
+      mockClient.request.mockResolvedValue({ type: 'power', data: { prefix: 'D', default: true, state: PowerState.UNKNOWN } });
+
+      expect(await powerManager.setPower(PowerState.ON)).toBe(PowerState.UNKNOWN);
     });
   });
 
@@ -230,7 +256,7 @@ describe('PowerManager', () => {
       // Set to ON first
       powerManager.getPower().then(() => {
         // Then transition to UNKNOWN via unsolicited update
-        (powerManager as any).handlePowerUpdate({
+        mockClient.emit('update', {
           type: 'power',
           data: { state: PowerState.UNKNOWN }
         });
@@ -245,7 +271,7 @@ describe('PowerManager', () => {
       });
 
       // Starts as UNKNOWN, receive update to ON
-      (powerManager as any).handlePowerUpdate({
+      mockClient.emit('update', {
         type: 'power',
         data: { state: PowerState.ON }
       });
