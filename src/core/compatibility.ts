@@ -49,15 +49,19 @@ export class JmriCompatibilityError extends Error {
   }
 }
 
-/** Parse "5.19.2", "5.19" or "5.19.2+R4a5b5e49"; undefined if it isn't a JMRI version */
+/**
+ * Parse "5.19.2", "5.19", "5.19.2+R4a5b5e49" or a custom build such as "5.15.7plus+spitfire+2026+Rd84e64c";
+ * undefined if it doesn't start with a JMRI version. Only the leading numbers count; the rest is the build.
+ */
 export function parseJmriVersion(text: string | undefined | null): ParsedVersion | undefined {
-  const match = /^\s*v?(\d+)\.(\d+)(?:\.(\d+))?(?:[+-]([\w.-]+))?\s*$/.exec(text ?? '');
+  const match = /^\s*v?(\d+)\.(\d+)(?:\.(\d+))?(?!\d)(.*?)\s*$/.exec(text ?? '');
   if (!match) return undefined;
+  const build = match[4]!.replace(/^[+-]/, '');
   return {
     major: Number(match[1]),
     minor: Number(match[2]),
     patch: Number(match[3] ?? 0),
-    ...(match[4] !== undefined && { build: match[4] })
+    ...(build !== '' && { build })
   };
 }
 

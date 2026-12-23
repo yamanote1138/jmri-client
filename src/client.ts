@@ -137,7 +137,8 @@ export class JmriClient extends EventEmitter<EventArgs> {
     // Auto-connect if enabled
     if (this.options.autoConnect) {
       this.connect().catch((error) => {
-        this.emit('error', error);
+        // A version rejection was already announced by handleHello
+        if (!(error instanceof JmriCompatibilityError)) this.emit('error', error);
       });
     }
   }
@@ -176,10 +177,36 @@ export class JmriClient extends EventEmitter<EventArgs> {
   }
 
   /**
-   * Connect to JMRI server
+   * Connect to JMRI server.
+   *
+   * With `strictVersion` on, this waits for JMRI's greeting and rejects with a
+   * `JmriCompatibilityError` (and disconnects) if JMRI is older than the minimum.
    */
   async connect(): Promise<void> {
-    return this.wsClient.connect();
+    if (!this.options.strictVersion) {
+      return this.wsClient.connect();
+    }
+
+    // Listen before connecting: the greeting can arrive as soon as the socket opens
+    const verdict = new Promise<void>((resolve, reject) => {
+      const done = () => {
+        this.off('ready', onReady);
+        this.off('compatibility', onCompatibility);
+        this.off('disconnected', onDisconnected);
+      };
+      const onReady = () => { done(); resolve(); };
+      const onCompatibility = (result: CompatibilityResult) => {
+        if (result.status === 'below-minimum') { done(); reject(new JmriCompatibilityError(result)); }
+      };
+      const onDisconnected = () => { done(); reject(new Error('Connection closed before JMRI sent its version')); };
+      this.on('ready', onReady);
+      this.on('compatibility', onCompatibility);
+      this.on('disconnected', onDisconnected);
+    });
+    verdict.catch(() => undefined); // a failed connect rejects below; don't leave this one unhandled
+
+    await this.wsClient.connect();
+    return verdict;
   }
 
   /**
@@ -627,10 +654,10 @@ export class JmriClient extends EventEmitter<EventArgs> {
   }
 
   /**
-   * Set throttle function (F0-F28)
+   * Set throttle function (F0-F84; how many a locomotive has depends on its connection)
    *
    * @param throttleId - Throttle ID from acquireThrottle
-   * @param functionKey - Function key (F0-F28)
+   * @param functionKey - Function key, 'F0' to 'F84'
    * @param value - True to activate, false to deactivate
    *
    * @example

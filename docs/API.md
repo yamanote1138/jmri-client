@@ -401,7 +401,7 @@ client.on('ready', () => {
 });
 ```
 
-`status` is `supported`, `newer-than-tested` (works, but newer than the schemas this release was built from), `below-minimum`, or `unknown` (JMRI's version string couldn't be read). By default an unsupported server only produces a `compatibility` event; set `strictVersion: true` to emit an error and disconnect instead.
+`status` is `supported`, `newer-than-tested` (works, but newer than the schemas this release was built from), `below-minimum`, or `unknown` (JMRI's version string couldn't be read). By default an unsupported server only produces a `compatibility` event; set `strictVersion: true` to emit an error and disconnect instead. With `strictVersion`, `connect()` waits for JMRI's greeting and rejects with `JmriCompatibilityError`, so a caller cannot miss it. Custom builds such as `5.15.7plus+...` are judged by their leading version.
 
 `MINIMUM_JMRI_VERSION`, `TESTED_JMRI_VERSION`, `SCHEMA_SOURCE` and `checkCompatibility()` are exported for your own checks.
 

@@ -315,3 +315,17 @@ describe('WebSocketClient.request typing', () => {
     expect(typeof neverRun).toBe('function');
   });
 });
+
+describe('WebSocketClient when reconnecting gives up', () => {
+  it('settles to disconnected and says so', () => {
+    const client = new WebSocketClient(mergeOptions({ autoConnect: false, heartbeat: { enabled: false } }));
+    const failed = jest.fn();
+    client.on('reconnectionFailed', failed);
+    (client as any).stateManager.forceState('reconnecting');
+
+    (client as any).reconnectionManager.emit('maxAttemptsReached', 3);
+
+    expect(failed).toHaveBeenCalledWith(3);
+    expect(client.getState()).toBe('disconnected');
+  });
+});

@@ -40,7 +40,7 @@ jmri-client's version is its own; it does not track JMRI's. Version 6 is built f
 | 6.x | 5.19 and later (tested against 5.19.2) | Every request and reply is typed from JMRI's schemas |
 | 5.x | 5.0 and later (5.16+ recommended) | Hand-written types |
 
-The client checks JMRI's version when it connects. A JMRI below the minimum, or newer than the version the schemas came from, produces a `compatibility` event (with `strictVersion: true`, a too-old JMRI is an error and the client disconnects). See [Server Info and Compatibility](docs/API.md#server-info-and-compatibility). The minimum and the schema version are exported as `MINIMUM_JMRI_VERSION` and `TESTED_JMRI_VERSION`.
+The client checks JMRI's version when it connects. A JMRI below the minimum, or newer than the version the schemas came from, produces a `compatibility` event (with `strictVersion: true`, a too-old JMRI is an error, `connect()` rejects, and the client disconnects). See [Server Info and Compatibility](docs/API.md#server-info-and-compatibility). The minimum and the schema version are exported as `MINIMUM_JMRI_VERSION` and `TESTED_JMRI_VERSION`.
 
 > Upgrading from 5.x? See the [Migration Guide](docs/MIGRATION.md#v5x-to-v60).
 

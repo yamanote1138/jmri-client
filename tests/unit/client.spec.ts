@@ -2,6 +2,7 @@ import { JmriClient } from '../../src/client';
 import { PowerState, LightState, SensorState } from '../../src/types/jmri-messages';
 import { ConnectionState } from '../../src/types/events';
 import { JmriCompatibilityError } from '../../src/core/compatibility';
+import { mockData } from '../../src/mocks/mock-data';
 
 // Mock WebSocket
 jest.mock('ws');
@@ -506,6 +507,35 @@ describe('JmriClient version compatibility', () => {
     expect(errors[0]).toBeInstanceOf(JmriCompatibilityError);
     expect((errors[0] as JmriCompatibilityError).result.status).toBe('below-minimum');
     expect(client.isConnected()).toBe(false);
+  });
+
+  describe('with strictVersion and a server below the minimum', () => {
+    const original = mockData.hello.JMRI;
+    beforeEach(() => { mockData.hello.JMRI = '5.15.7plus+spitfire+20260609T0508Z+Rd84e64c3500'; });
+    afterEach(() => { mockData.hello.JMRI = original; });
+
+    it('connect() rejects with JmriCompatibilityError, announces it once, and disconnects', async () => {
+      const client = makeClient({ strictVersion: true });
+      const errors: Error[] = [];
+      client.on('error', (e: Error) => errors.push(e));
+
+      await expect(client.connect()).rejects.toBeInstanceOf(JmriCompatibilityError);
+      for (let i = 0; i < 50 && client.isConnected(); i++) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toBeInstanceOf(JmriCompatibilityError);
+      expect(client.getCompatibility()?.status).toBe('below-minimum');
+      expect(client.isConnected()).toBe(false);
+    });
+
+    it('does not reject connect() unless strictVersion is on', async () => {
+      const client = makeClient();
+      await expect(client.connect()).resolves.toBeUndefined();
+      expect(client.getCompatibility()?.status).toBe('below-minimum');
+      await client.disconnect();
+    });
   });
 
   it('with strictVersion, still accepts a supported or newer server', async () => {

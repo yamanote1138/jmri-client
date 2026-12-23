@@ -447,7 +447,8 @@ describe('SensorManager', () => {
       const gone = new JmriError({ code: 404, message: 'Unable to access sensor IS5.' });
       mockClient.request.mockReset();
       mockClient.request.mockRejectedValue(gone);
-      sensorManager.on('error', () => {});
+      const errors: unknown[] = [];
+      sensorManager.on('error', (e: unknown) => errors.push(e));
 
       mockClient.emit('reconnected');
       await flush();
@@ -456,6 +457,7 @@ describe('SensorManager', () => {
 
       expect(mockClient.request).toHaveBeenCalledTimes(1);
       expect(sensorManager.getSensorState('IS5')).toBeUndefined();
+      expect(errors).toEqual([]); // dropped quietly
     });
 
     it('should keep re-fetching after errors other than 404', async () => {

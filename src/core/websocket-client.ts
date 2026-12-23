@@ -93,6 +93,7 @@ export class WebSocketClient extends EventEmitter {
     });
 
     this.reconnectionManager.on('maxAttemptsReached', (attempts: number) => {
+      this.stateManager.forceState(ConnectionState.DISCONNECTED);
       this.emit('reconnectionFailed', attempts);
     });
 

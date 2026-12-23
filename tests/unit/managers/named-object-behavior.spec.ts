@@ -136,7 +136,7 @@ describe.each(cases)('$label shared behavior', (c) => {
       await flush();
 
       expect(mockClient.request).toHaveBeenCalledTimes(1);
-      expect(errors).toHaveBeenCalledTimes(1);
+      expect(errors).not.toHaveBeenCalled(); // dropped quietly
       expect(c.cached(manager, c.systemName)).toBeUndefined();
     });
   });

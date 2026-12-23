@@ -132,6 +132,7 @@ export abstract class NamedObjectManager<K extends NamedObjectType, TState> exte
         if (error instanceof JmriError && error.code === 404) {
           this.subscribed.delete(name);
           this.states.delete(name);
+          return; // gone from JMRI (for example after a restart): stop watching it quietly
         }
         this.emit('error', error);
       }

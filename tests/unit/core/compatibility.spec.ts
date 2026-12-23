@@ -13,7 +13,9 @@ describe('parseJmriVersion', () => {
     ['v5.19.2', { major: 5, minor: 19, patch: 2 }],
     ['5.19.2+R4a5b5e49', { major: 5, minor: 19, patch: 2, build: 'R4a5b5e49' }],
     ['5.15.7', { major: 5, minor: 15, patch: 7 }],
-    ['5.19.2-SNAPSHOT', { major: 5, minor: 19, patch: 2, build: 'SNAPSHOT' }]
+    ['5.19.2-SNAPSHOT', { major: 5, minor: 19, patch: 2, build: 'SNAPSHOT' }],
+    ['5.15.7plus+spitfire+20260609T0508Z+Rd84e64c3500', { major: 5, minor: 15, patch: 7, build: 'plus+spitfire+20260609T0508Z+Rd84e64c3500' }],
+    ['5.19.2plus', { major: 5, minor: 19, patch: 2, build: 'plus' }]
   ])('reads %s', (text, expected) => {
     expect(parseJmriVersion(text)).toEqual(expected);
   });
@@ -34,6 +36,11 @@ describe('checkCompatibility', () => {
     expect(status('5.19.0')).toBe('supported');
     expect(status('5.19')).toBe('supported');
     expect(status('5.19.9')).toBe('supported');
+  });
+
+  it('judges a custom build by its leading version', () => {
+    expect(status('5.15.7plus+spitfire+20260609T0508Z+Rd84e64c3500')).toBe('below-minimum');
+    expect(status('5.19.2plus+custom')).toBe('supported');
   });
 
   it('flags releases below the minimum', () => {

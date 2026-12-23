@@ -6,7 +6,7 @@ Version 6 is built on JMRI's JSON schemas. It needs **JMRI 5.19 or later** (see 
 
 ### Requirements
 
-- JMRI 5.19+. The client reads JMRI's version from its greeting and emits `compatibility`; with `strictVersion: true` it disconnects from older versions.
+- JMRI 5.19+. The client reads JMRI's version from its greeting and emits `compatibility`; with `strictVersion: true` it disconnects from older versions, and `connect()` rejects with a `JmriCompatibilityError`.
 
 ### Roster
 
@@ -180,7 +180,7 @@ await client.setThrottleSpeed(throttleId, 0.5);
 // Control direction
 await client.setThrottleDirection(throttleId, true);  // forward
 
-// Control functions F0-F28
+// Control functions (F0 to F84, as many as the locomotive's connection supports)
 await client.setThrottleFunction(throttleId, 'F0', true);
 
 // Release when done
