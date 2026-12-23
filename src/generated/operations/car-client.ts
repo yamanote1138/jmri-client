@@ -2,10 +2,10 @@
 
 /**
  * Schema data object in message from client to JMRI for type "car". Properties that are marked readOnly are sent by the server and are ignored if a client sends them. Validation does not reject them.
+ *
+ * Requires at least one of: name or road + number.
  */
-export type CarClient = {
-  [k: string]: unknown;
-} & {
+export interface CarClient {
   /**
    * Operations id of the car being requested
    */
@@ -175,8 +175,7 @@ export type CarClient = {
    * Old name of car if road or number has changed
    */
   rename?: string;
-};
-
+}
 /**
  * A location, and optionally a track at it, as a client names it when moving a car or an engine. The server uses only the Operations ids, so the short form of a location that the server sends can be sent back as it is.
  */

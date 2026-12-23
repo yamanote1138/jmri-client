@@ -4,8 +4,10 @@
  * Data portion of message from client to JMRI for type "throttle"
  *
  * Function keys: true if function on; false otherwise; the highest function available depends on the throttle's connection (F28 for most, F68 for LocoNet and DCC-EX, F84 for TMCC)
+ *
+ * Requires exactly one of: name | throttle.
  */
-export type ThrottleClient = {
+export interface ThrottleClient {
   /**
    * DCC Address of the throttle
    */
@@ -394,6 +396,4 @@ export type ThrottleClient = {
    * State of function F84
    */
   F84?: boolean;
-} & {
-  [k: string]: unknown;
-};
+}

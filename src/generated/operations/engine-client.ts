@@ -2,10 +2,10 @@
 
 /**
  * Schema data object in message from client to JMRI for type "engine". Properties that are marked readOnly are sent by the server and are ignored if a client sends them. Validation does not reject them.
+ *
+ * Requires at least one of: name or road + number.
  */
-export type EngineClient = {
-  [k: string]: unknown;
-} & {
+export interface EngineClient {
   /**
    * Operations id for engine
    */
@@ -111,8 +111,7 @@ export type EngineClient = {
    * Old name of engine if road or number has changed
    */
   rename?: string;
-};
-
+}
 /**
  * the current destination of the engine; it cannot be null, since the service looks the location up by its id
  */

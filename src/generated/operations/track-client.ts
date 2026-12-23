@@ -2,10 +2,10 @@
 
 /**
  * Schema data object in message from client to JMRI for type "track"
+ *
+ * Requires at least one of: name + location or userName + location + type.
  */
-export type TrackClient = {
-  [k: string]: unknown;
-} & {
+export interface TrackClient {
   /**
    * Operations id of the track being requested; required except when PUTing a track
    */
@@ -34,4 +34,4 @@ export type TrackClient = {
    * The type of track
    */
   type?: ("Interchange" | "Siding" | "Staging" | "Yard") | null;
-};
+}

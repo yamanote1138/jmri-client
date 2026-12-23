@@ -54,12 +54,28 @@ function expandFunctionKeys(schema) {
   if (Object.keys(pp).length === 0) delete schema.patternProperties;
 }
 
+/**
+ * `oneOf`/`anyOf` branches that only say `required: [...]` ("name or throttle must be present")
+ * come out as `{ [k: string]: unknown }` intersections, which loosen the whole type. TypeScript
+ * can't express them usefully, so drop them and keep the rule in the description.
+ */
+function dropRequiredOnlyAlternatives(schema) {
+  for (const key of ['oneOf', 'anyOf']) {
+    const alts = schema[key];
+    if (!Array.isArray(alts) || !alts.every((a) => Object.keys(a).every((k) => k === 'required'))) continue;
+    const rule = alts.map((a) => a.required.join(' + ')).join(key === 'oneOf' ? ' | ' : ' or ');
+    schema.description = `${schema.description ?? ''}\n\nRequires ${key === 'oneOf' ? 'exactly one of' : 'at least one of'}: ${rule}.`.trim();
+    delete schema[key];
+  }
+}
+
 /** Load a vendored schema, normalising the title (-> TS name) and expanding function keys. */
 async function loadSchema(rel) {
   const schema = JSON.parse(await readFile(join(schemaDir, rel), 'utf8'));
   const d = describe(rel);
   if (d) schema.title = d.name;
   expandFunctionKeys(schema);
+  dropRequiredOnlyAlternatives(schema);
   return schema;
 }
 

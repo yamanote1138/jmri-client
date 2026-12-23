@@ -2,10 +2,10 @@
 
 /**
  * Schema data object in message from client to JMRI for type "location"
+ *
+ * Requires at least one of: name or userName.
  */
-export type LocationClient = {
-  [k: string]: unknown;
-} & {
+export interface LocationClient {
   /**
    * Operations id of the location being requested; required except when PUTing a location
    */
@@ -22,4 +22,4 @@ export type LocationClient = {
    * The system name of the reporter for this location
    */
   reporter?: string | null;
-};
+}
