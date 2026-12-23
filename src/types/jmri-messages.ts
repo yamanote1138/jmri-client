@@ -313,11 +313,13 @@ export interface TurnoutMessage extends JmriMessage {
  * UNKNOWN = 0 (state cannot be determined)
  * ON = 2 (light is on)
  * OFF = 4 (light is off)
+ * INCONSISTENT = 8 (contradictory feedback state)
  */
 export enum LightState {
   UNKNOWN = 0,
   ON = 2,
-  OFF = 4
+  OFF = 4,
+  INCONSISTENT = 8
 }
 
 /**
@@ -329,6 +331,8 @@ export function lightStateToString(state: LightState): string {
       return 'ON';
     case LightState.OFF:
       return 'OFF';
+    case LightState.INCONSISTENT:
+      return 'INCONSISTENT';
     case LightState.UNKNOWN:
     default:
       return 'UNKNOWN';

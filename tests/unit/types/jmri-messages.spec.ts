@@ -2,7 +2,7 @@
  * Tests for JMRI message types and utilities
  */
 
-import { PowerState, powerStateToString, SensorState, sensorStateToString } from '../../../src/types/jmri-messages';
+import { PowerState, powerStateToString, SensorState, sensorStateToString, LightState, lightStateToString } from '../../../src/types/jmri-messages';
 
 describe('PowerState', () => {
   it('should have correct enum values', () => {
@@ -42,5 +42,16 @@ describe('sensorStateToString', () => {
 
   it('should fall back to UNKNOWN for unexpected values', () => {
     expect(sensorStateToString(99 as SensorState)).toBe('UNKNOWN');
+  });
+});
+
+describe('lightStateToString', () => {
+  it.each([
+    [LightState.ON, 'ON'],
+    [LightState.OFF, 'OFF'],
+    [LightState.INCONSISTENT, 'INCONSISTENT'],
+    [LightState.UNKNOWN, 'UNKNOWN']
+  ])('should convert %d to %s', (state, label) => {
+    expect(lightStateToString(state)).toBe(label);
   });
 });
