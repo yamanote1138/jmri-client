@@ -26,7 +26,10 @@
     "test:reconnect:browser": "node ./tests/browser/serve.mjs",
     "test:reconnect:browser:headless": "node ./tests/browser/playwright-reconnect-test.mjs",
     "functional": "node ./tests/functional/interactive-test.mjs",
-    "demo:mock": "node ./examples/mock-demo.mjs"
+    "demo:mock": "node ./examples/mock-demo.mjs",
+    "schemas:sync": "scripts/sync-schemas.sh",
+    "generate": "node scripts/generate-types.mjs",
+    "generate:check": "node scripts/generate-types.mjs --check"
   },
   "keywords": [
     "jmri",
