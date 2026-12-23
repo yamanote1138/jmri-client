@@ -31,6 +31,7 @@ export interface EventPayloads {
 
   // Server events
   'hello': HelloServer; // JMRI's greeting, sent on every (re)connect
+  'ready': void; // after each hello that passes the compatibility check: safe to read state from JMRI
   'compatibility': CompatibilityResult; // how the server's JMRI version compares with what this client supports
 
   // Power events

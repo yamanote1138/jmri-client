@@ -16,12 +16,26 @@ import {
   isValidSpeed
 } from '../types/throttle.js';
 
+/** Speeds at or below this count as stopped */
+const MIN_BRAKE_SPEED = 0.01;
+const DEFAULT_BRAKE_STEP_MS = 100;
+
+/** How to release a throttle */
+export interface ReleaseOptions {
+  /** Slow a moving locomotive to a stop over this many milliseconds before releasing */
+  brakeMs?: number;
+  /** Time between speed steps while braking (default 100) */
+  brakeStepMs?: number;
+}
+
 /**
  * Manages multiple throttles
  */
 export class ThrottleManager extends EventEmitter {
   private client: WebSocketClient;
   private throttles: Map<string, ThrottleState> = new Map();
+  /** Throttles this client released: JMRI's last confirmations may still arrive, and aren't "lost" throttles */
+  private released: Set<string> = new Set();
   private clientId: string;
 
   constructor(client: WebSocketClient) {
@@ -82,18 +96,25 @@ export class ThrottleManager extends EventEmitter {
     this.applyUpdate(state, response.data);
 
     this.throttles.set(throttleId, state);
+    this.released.delete(throttleId);
     this.emit('throttle:acquired', throttleId);
 
     return throttleId;
   }
 
   /**
-   * Release a throttle
+   * Release a throttle.
+   * With `brakeMs`, a moving locomotive is slowed to a stop over that time first. A failure
+   * during the slowdown ends it early; the throttle is still released.
    */
-  async releaseThrottle(throttleId: string): Promise<void> {
+  async releaseThrottle(throttleId: string, options: ReleaseOptions = {}): Promise<void> {
     const state = this.throttles.get(throttleId);
     if (!state) {
       throw new JmriClientError('THROTTLE_NOT_FOUND', `Throttle not found: ${throttleId}`);
+    }
+
+    if (options.brakeMs && options.brakeMs > 0 && state.speed > MIN_BRAKE_SPEED) {
+      await this.brake(throttleId, state.speed, options.brakeMs, options.brakeStepMs ?? DEFAULT_BRAKE_STEP_MS);
     }
 
     await this.client.request({
@@ -105,7 +126,27 @@ export class ThrottleManager extends EventEmitter {
     });
 
     this.throttles.delete(throttleId);
+    this.released.add(throttleId);
+    if (this.released.size > 100) {
+      this.released.delete(this.released.values().next().value as string);
+    }
     this.emit('throttle:released', throttleId);
+  }
+
+  /**
+   * Step the speed down in a straight line to zero. Stops quietly on the first failure.
+   */
+  private async brake(throttleId: string, startSpeed: number, brakeMs: number, stepMs: number): Promise<void> {
+    const steps = Math.max(1, Math.ceil(brakeMs / stepMs));
+    try {
+      for (let i = 1; i < steps; i++) {
+        await this.setSpeed(throttleId, Math.max(0, startSpeed * (1 - i / steps)));
+        await new Promise(resolve => setTimeout(resolve, stepMs));
+      }
+      await this.setSpeed(throttleId, 0);
+    } catch {
+      // Connection trouble or a vanished throttle: go on to release
+    }
   }
 
   /**
@@ -222,12 +263,13 @@ export class ThrottleManager extends EventEmitter {
   /**
    * Release all throttles
    */
-  async releaseAllThrottles(): Promise<void> {
+  async releaseAllThrottles(options: ReleaseOptions = {}): Promise<void> {
     const throttleIds = this.getThrottleIds();
 
+    // One at a time: JMRI handles a client's messages in order, and the braking stays easy to follow
     for (const throttleId of throttleIds) {
       try {
-        await this.releaseThrottle(throttleId);
+        await this.releaseThrottle(throttleId, options);
       } catch (error) {
         // Continue releasing others even if one fails
         this.emit('error', error);
@@ -246,8 +288,10 @@ export class ThrottleManager extends EventEmitter {
 
     const state = this.throttles.get(throttleId);
     if (!state) {
-      // Unknown throttle, possibly lost
-      this.emit('throttle:lost', throttleId);
+      // Not one we hold: a late confirmation for a throttle we released is expected, anything else was taken from us
+      if (!this.released.has(throttleId)) {
+        this.emit('throttle:lost', throttleId);
+      }
       return;
     }
 

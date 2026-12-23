@@ -336,6 +336,61 @@ describe('ThrottleManager', () => {
     });
   });
 
+  describe('releaseThrottle with brakeMs', () => {
+    beforeEach(async () => {
+      mockClient.request.mockResolvedValue({
+        type: 'throttle',
+        data: { throttle: 'CSX754', address: 754, speed: 0.8 }
+      });
+      await throttleManager.acquireThrottle({ address: 754 });
+    });
+
+    const speedsSent = () =>
+      mockClient.send.mock.calls.map((c: any[]) => c[0].data.speed).filter((v: any) => v !== undefined);
+
+    it('steps the speed down in a straight line to zero, then releases', async () => {
+      await throttleManager.releaseThrottle('CSX754', { brakeMs: 40, brakeStepMs: 10 });
+
+      const speeds = speedsSent();
+      expect(speeds[speeds.length - 1]).toBe(0);
+      expect(speeds.length).toBe(4);
+      expect(speeds[0]).toBeCloseTo(0.6);
+      expect(speeds[1]).toBeCloseTo(0.4);
+      expect(speeds[2]).toBeCloseTo(0.2);
+      expect(throttleManager.getThrottleState('CSX754')).toBeUndefined();
+      expect(mockClient.request).toHaveBeenLastCalledWith({ type: 'throttle', data: { throttle: 'CSX754', release: null } });
+    });
+
+    it('releases at once when the throttle is already stopped', async () => {
+      mockClient.emit('update', { type: 'throttle', data: { throttle: 'CSX754', speed: 0 } });
+
+      await throttleManager.releaseThrottle('CSX754', { brakeMs: 40, brakeStepMs: 10 });
+
+      expect(speedsSent()).toEqual([]);
+    });
+
+    it('still releases when braking fails', async () => {
+      mockClient.send.mockImplementation(() => { throw new Error('socket gone'); });
+
+      await throttleManager.releaseThrottle('CSX754', { brakeMs: 40, brakeStepMs: 10 });
+
+      expect(mockClient.request).toHaveBeenLastCalledWith({ type: 'throttle', data: { throttle: 'CSX754', release: null } });
+    });
+
+    it('does not brake without brakeMs', async () => {
+      await throttleManager.releaseThrottle('CSX754');
+
+      expect(speedsSent()).toEqual([]);
+    });
+
+    it('brakes each throttle in releaseAllThrottles', async () => {
+      await throttleManager.releaseAllThrottles({ brakeMs: 20, brakeStepMs: 10 });
+
+      expect(speedsSent().pop()).toBe(0);
+      expect(throttleManager.getThrottleIds()).toEqual([]);
+    });
+  });
+
   describe('getThrottleIds', () => {
     it('should return all throttle IDs', async () => {
       mockClient.request.mockResolvedValueOnce({
@@ -415,6 +470,20 @@ describe('ThrottleManager', () => {
       // Should still try to release both (2 throttles acquired in beforeEach)
       expect(mockClient.request).toHaveBeenCalledTimes(2);
       expect(errorSpy).toHaveBeenCalled();
+    });
+  });
+
+  describe('late confirmations after release', () => {
+    it('are ignored rather than reported as lost', async () => {
+      mockClient.request.mockResolvedValue({ type: 'throttle', data: { throttle: 'CSX754', address: 754 } });
+      await throttleManager.acquireThrottle({ address: 754 });
+      await throttleManager.releaseThrottle('CSX754');
+
+      const lost = jest.fn();
+      throttleManager.on('throttle:lost', lost);
+      mockClient.emit('update', { type: 'throttle', data: { throttle: 'CSX754', speed: 0 } });
+
+      expect(lost).not.toHaveBeenCalled();
     });
   });
 

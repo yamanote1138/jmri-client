@@ -46,6 +46,8 @@ export {
   ThrottleState
 } from './types/index.js';
 
+export type { ReleaseOptions } from './managers/throttle-manager.js';
+
 // Export utility functions
 export { isThrottleFunctionKey, isValidSpeed } from './types/throttle.js';
 export { powerStateToString, turnoutStateToString, lightStateToString, sensorStateToString } from './types/jmri-messages.js';

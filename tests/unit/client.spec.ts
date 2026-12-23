@@ -524,3 +524,54 @@ describe('JmriClient version compatibility', () => {
     await client.disconnect();
   });
 });
+
+describe('JmriClient roster icon URLs', () => {
+  const make = (extra = {}) => new JmriClient({ host: 'jmri.local', port: 12080, autoConnect: false, ...extra });
+
+  it('builds the URL from the entry icon path', () => {
+    expect(make().getRosterIconUrl({ icon: '/roster/CSX754/icon' }))
+      .toBe('http://jmri.local:12080/roster/CSX754/icon');
+  });
+
+  it('asks for a scaled icon with maxHeight', () => {
+    expect(make().getRosterIconUrl({ icon: '/roster/CSX754/icon' }, { maxHeight: 200 }))
+      .toBe('http://jmri.local:12080/roster/CSX754/icon?maxHeight=200');
+    expect(make().getRosterIconUrl({ icon: '/roster/A/icon?x=1' }, { maxHeight: 50 }))
+      .toBe('http://jmri.local:12080/roster/A/icon?x=1&maxHeight=50');
+  });
+
+  it('returns undefined for an entry without an icon', () => {
+    expect(make().getRosterIconUrl({ icon: null })).toBeUndefined();
+  });
+
+  it('uses https for wss', () => {
+    expect(make({ protocol: 'wss' }).getRosterIconUrl({ icon: '/roster/A/icon' })).toMatch(/^https:/);
+  });
+});
+
+describe('JmriClient ready event', () => {
+  it('fires after each hello that passes the compatibility check', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: { enabled: true, responseDelay: 0 } });
+    const order: string[] = [];
+    client.on('hello', () => order.push('hello'));
+    client.on('compatibility', () => order.push('compatibility'));
+    client.on('ready', () => order.push('ready'));
+
+    await client.connect();
+
+    expect(order).toEqual(['hello', 'compatibility', 'ready']);
+    await client.disconnect();
+  });
+
+  it('does not fire when strictVersion rejects the server', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, strictVersion: true, mock: { enabled: true, responseDelay: 0 } });
+    client.on('error', () => {});
+    const ready = jest.fn();
+    client.on('ready', ready);
+    await client.connect();
+
+    (client as any).wsClient.emit('hello', { JMRI: '5.15.7', json: '5.0.0', version: 'v5', node: 'n', railroad: 'r', activeProfile: 'p' });
+
+    expect(ready).toHaveBeenCalledTimes(1); // from the mock's own supported hello only
+  });
+});

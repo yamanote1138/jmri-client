@@ -6,7 +6,7 @@ import { EventEmitter } from 'eventemitter3';
 import { WebSocketClient } from './core/websocket-client.js';
 import { PowerManager } from './managers/power-manager.js';
 import { RosterManager } from './managers/roster-manager.js';
-import { ThrottleManager } from './managers/throttle-manager.js';
+import { ThrottleManager, ReleaseOptions } from './managers/throttle-manager.js';
 import { TurnoutManager } from './managers/turnout-manager.js';
 import { LightManager } from './managers/light-manager.js';
 import { SensorManager } from './managers/sensor-manager.js';
@@ -135,7 +135,10 @@ export class JmriClient extends EventEmitter {
     if (this.options.strictVersion && this.compatibility.status === 'below-minimum') {
       this.emit('error', new JmriCompatibilityError(this.compatibility));
       this.wsClient.disconnect().catch((error: Error) => this.emit('error', error));
+      return;
     }
+
+    this.emit('ready');
   }
 
   /**
@@ -254,6 +257,21 @@ export class JmriClient extends EventEmitter {
    */
   async getRoster(): Promise<RosterEntry[]> {
     return this.rosterManager.getRoster();
+  }
+
+  /**
+   * URL of a roster entry's icon on the JMRI web server, or undefined when the entry has no icon
+   * (JMRI answers 404 for those).
+   * @param entry - A roster entry
+   * @param options - `maxHeight` asks JMRI to scale the icon down to that many pixels
+   */
+  getRosterIconUrl(entry: Pick<RosterEntry, 'icon'>, options: { maxHeight?: number } = {}): string | undefined {
+    if (!entry.icon) {
+      return undefined;
+    }
+    const base = `${this.options.protocol === 'wss' ? 'https' : 'http'}://${this.options.host}:${this.options.port}`;
+    const query = options.maxHeight !== undefined ? `${entry.icon.includes('?') ? '&' : '?'}maxHeight=${options.maxHeight}` : '';
+    return `${base}${entry.icon}${query}`;
   }
 
   /**
@@ -451,9 +469,10 @@ export class JmriClient extends EventEmitter {
 
   /**
    * Release a throttle
+   * @param options - `brakeMs` slows a moving locomotive to a stop over that time before releasing
    */
-  async releaseThrottle(throttleId: string): Promise<void> {
-    return this.throttleManager.releaseThrottle(throttleId);
+  async releaseThrottle(throttleId: string, options?: ReleaseOptions): Promise<void> {
+    return this.throttleManager.releaseThrottle(throttleId, options);
   }
 
   /**
@@ -536,8 +555,9 @@ export class JmriClient extends EventEmitter {
 
   /**
    * Release all throttles
+   * @param options - `brakeMs` slows each moving locomotive to a stop before releasing it
    */
-  async releaseAllThrottles(): Promise<void> {
-    return this.throttleManager.releaseAllThrottles();
+  async releaseAllThrottles(options?: ReleaseOptions): Promise<void> {
+    return this.throttleManager.releaseAllThrottles(options);
   }
 }
