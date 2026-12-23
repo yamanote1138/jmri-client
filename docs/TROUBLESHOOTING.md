@@ -242,15 +242,7 @@ client.on('reconnected', async () => {
 
 **Solutions:**
 
-1. **Limit message queue size:**
-   ```typescript
-   const client = new JmriClient({
-     host: 'jmri.local',
-     messageQueueSize: 50  // Reduce from default 100
-   });
-   ```
-
-2. **Remove event listeners when done:**
+1. **Remove event listeners when done:**
    ```typescript
    const handler = (state) => console.log(state);
    client.on('power:changed', handler);
@@ -259,7 +251,7 @@ client.on('reconnected', async () => {
    client.off('power:changed', handler);
    ```
 
-3. **Disconnect when not in use:**
+2. **Disconnect when not in use:**
    ```typescript
    await client.disconnect();
    ```

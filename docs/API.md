@@ -24,7 +24,7 @@ const client = new JmriClient({
     timeout: 5000                // Expect pong within 5 seconds
   },
 
-  messageQueueSize: 100,         // Queue messages when disconnected
+  strictVersion: false,          // true: disconnect from a JMRI older than the supported minimum
   requestTimeout: 10000          // Request timeout in milliseconds
 });
 ```
@@ -33,14 +33,17 @@ const client = new JmriClient({
 
 ```typescript
 // Connection events
-client.on('connected', () => { });
+client.on('connected', () => { });                  // socket is open
+client.on('hello', (info: HelloServer) => { });     // JMRI's greeting, on every connect and reconnect
+client.on('compatibility', (result: CompatibilityResult) => { });
+client.on('ready', () => { });                      // hello passed the version check: safe to read state
 client.on('disconnected', (reason: string) => { });
 client.on('reconnecting', (attempt: number, delay: number) => { });
 client.on('reconnected', () => { });
 client.on('error', (error: Error) => { });
 
 // Power events
-client.on('power:changed', (state: PowerState) => { });
+client.on('power:changed', (state: PowerState, prefix?: string) => { });  // prefix: which connection changed
 
 // Turnout events
 client.on('turnout:changed', (name: string, state: TurnoutState) => { });
@@ -53,9 +56,9 @@ client.on('sensor:changed', (name: string, state: SensorState) => { });
 
 // Throttle events
 client.on('throttle:acquired', (throttleId: string) => { });
-client.on('throttle:updated', (throttleId: string, data: any) => { });
+client.on('throttle:updated', (throttleId: string, data: Partial<ThrottleServer>) => { });  // JMRI's confirmation of a change
 client.on('throttle:released', (throttleId: string) => { });
-client.on('throttle:lost', (throttleId: string) => { });
+client.on('throttle:lost', (throttleId: string) => { });  // JMRI dropped it, or the connection ended
 
 // Heartbeat events
 client.on('heartbeat:sent', () => { });
@@ -89,18 +92,20 @@ switch (state) {
     break;
 }
 
-// Set power (all connections, or a specific one)
-await client.setPower(PowerState.ON);
+// Set power (JMRI's default connection, or a specific one).
+// Resolves with the state JMRI reports back, which is not always the one you asked for
+// (a command station may answer UNKNOWN until it confirms).
+const confirmed: PowerState = await client.setPower(PowerState.ON);
 await client.setPower(PowerState.ON, 'L');  // LocoNet only
 
 // Convenience methods — all accept an optional prefix
-await client.powerOn();         // All connections
+await client.powerOn();         // Default connection
 await client.powerOn('L');      // LocoNet only
-await client.powerOff();        // All connections
+await client.powerOff();        // Default connection
 await client.powerOff('D');     // DCC++ only
 
-// Listen for power changes (including UNKNOWN states)
-client.on('power:changed', (state: PowerState) => {
+// Listen for power changes (including UNKNOWN states); the prefix says which connection changed
+client.on('power:changed', (state: PowerState, prefix?: string) => {
   if (state === PowerState.UNKNOWN) {
     console.log('Power state became unknown (connection issue?)');
   }
@@ -113,7 +118,7 @@ Discover the hardware connections JMRI has configured and their short prefix str
 
 ```typescript
 // List all available system connections
-const connections: SystemConnectionData[] = await client.getSystemConnections();
+const connections: SystemConnection[] = await client.getSystemConnections();
 // [
 //   { name: 'LocoNet', prefix: 'L', userName: 'LocoNet' },
 //   { name: 'DCC++', prefix: 'D' }
@@ -136,21 +141,22 @@ const throttleId = await client.acquireThrottle({
 // Get all roster entries
 const roster: RosterEntry[] = await client.getRoster();
 
-// Find by name
+// Find by name or address (JMRI does the lookup; nothing is cached)
 const entry = await client.getRosterEntryByName('Big Boy');
-
-// Find by address
 const entry = await client.getRosterEntryByAddress(3);
 
-// Search roster
-const results = await client.searchRoster('steam');
+// URL of the entry's icon on JMRI's web server (undefined if it has none)
+const url = client.getRosterIconUrl(entry, { maxHeight: 200 });
 
 // Get all roster groups
 const groups: RosterGroup[] = await client.getRosterGroups();
 // [{ name: 'locos', length: 3 }, { name: 'trams', length: 2 }]
 
-// Get roster entries for a specific group
+// Get roster entries for a specific group ('All Entries' is JMRI's group for everything)
 const locos = await client.getRosterEntriesByGroup('locos');
+
+// Roster entries are JMRI's own objects: address is a string, functionKeys is an array of
+// { name: 'F0', label: 'Headlight', lockable: true, ... }, icon is a path or null.
 ```
 
 ## Turnout Control
@@ -283,27 +289,36 @@ await client.setThrottleSpeed(throttleId, 1.0);   // Full speed
 await client.setThrottleDirection(throttleId, true);   // Forward
 await client.setThrottleDirection(throttleId, false);  // Reverse
 
-// Control functions (F0-F28)
+// Control functions (F0-F84; how many a locomotive has depends on its connection: F28 for most DCC, F68 for LocoNet and DCC-EX)
 await client.setThrottleFunction(throttleId, 'F0', true);   // Headlight on
 await client.setThrottleFunction(throttleId, 'F1', true);   // Bell on
 await client.setThrottleFunction(throttleId, 'F2', true);   // Horn/whistle
 
-// Emergency stop
-await client.emergencyStop(throttleId);  // Immediate stop
-
-// Idle (stop but maintain direction)
+// Idle (speed to 0, direction kept). JMRI's JSON throttle has no separate emergency stop.
 await client.idleThrottle(throttleId);
 
-// Get throttle state
+// Throttle state comes from JMRI: it starts from JMRI's reply to the acquire, and changes
+// only when JMRI confirms them. A command's effect shows in throttle:updated, not before.
+// (JMRI normalises speed to the decoder's steps: 0.05 comes back as 0.047619052.)
 const state = client.getThrottleState(throttleId);
 console.log(state.speed, state.forward, state.functions);
+
+// Find the throttle you hold for an address
+const held = client.getThrottleByAddress(3);          // or (3, 'L') to pick a connection
+
+// Acquiring an address you already hold returns the same throttle id
 
 // Release throttle
 await client.releaseThrottle(throttleId);
 
-// Release all throttles
-await client.releaseAllThrottles();
+// Release after slowing a moving locomotive to a stop over 2 seconds
+await client.releaseThrottle(throttleId, { brakeMs: 2000 });
+
+// Release all throttles (one at a time), optionally braking each
+await client.releaseAllThrottles({ brakeMs: 2000 });
 ```
+
+JMRI releases a client's throttles when its connection ends. After a disconnect the client forgets them and emits `throttle:lost` for each, so you acquire again after reconnecting. Throttle commands while disconnected throw `JmriClientError` (code `NOT_CONNECTED`); nothing is queued.
 
 ## Connection Management
 
@@ -322,6 +337,39 @@ if (client.isConnected()) {
 // Get detailed state
 const state = client.getConnectionState();
 // ConnectionState.CONNECTED, DISCONNECTED, CONNECTING, or RECONNECTING
+```
+
+## Server Info and Compatibility
+
+```typescript
+client.on('ready', () => {
+  const info = client.getServerInfo();         // JMRI's hello: JMRI, json, railroad, node, activeProfile
+  const compat = client.getCompatibility();    // { status, serverVersion, minimum, testedAgainst, message }
+  console.log(info?.railroad, compat?.status);
+});
+```
+
+`status` is `supported`, `newer-than-tested` (works, but newer than the schemas this release was built from), `below-minimum`, or `unknown` (JMRI's version string couldn't be read). By default an unsupported server only produces a `compatibility` event; set `strictVersion: true` to emit an error and disconnect instead.
+
+`MINIMUM_JMRI_VERSION`, `TESTED_JMRI_VERSION`, `SCHEMA_SOURCE` and `checkCompatibility()` are exported for your own checks.
+
+## Errors
+
+- `JmriError`: JMRI refused a request. Has `code` (JMRI's status, e.g. 404), and for a delete conflict `conflict` and `forceDelete`.
+- `JmriClientError`: the client refused before sending. `code` is `NOT_CONNECTED`, `THROTTLE_NOT_FOUND`, `INVALID_SPEED` or `INVALID_FUNCTION_KEY`.
+- `JmriCompatibilityError`: emitted with `strictVersion` when JMRI is too old.
+
+## Typed Requests
+
+Requests and replies are typed from JMRI's JSON schemas. The facade covers what most programs need. To use another object type from the schemas, subclass `JmriClient` (see the README) and call `this.wsClient.request()`, `requestList()` or, for types the schemas don't cover, `requestRaw()`. `request()` checks the message and its reply against the schema for its `type`.
+
+The schema types are exported:
+
+```typescript
+import type { ServerMessageData, ClientMessageData, TypedReply } from 'jmri-client';
+
+type Turnout = ServerMessageData['turnout'];   // what JMRI sends
+type SetTurnout = ClientMessageData['turnout']; // what you may send
 ```
 
 ## Utility Functions
@@ -364,11 +412,14 @@ import {
   SensorData,
   RosterEntry,
   RosterGroup,
+  SystemConnection,
+  FunctionKey,
   TurnoutState,
   TurnoutData,
   ThrottleState,
   ThrottleFunctionKey,
   ConnectionState,
-  SystemConnectionData
+  JmriError,
+  JmriClientError
 } from 'jmri-client';
 ```

@@ -227,7 +227,7 @@ Mock mode implements the full JMRI client API. All methods work identically:
 
 - ✅ `connect()` / `disconnect()`
 - ✅ `getPower()` / `powerOn()` / `powerOff()` (with optional prefix)
-- ✅ `getRoster()` / `getRosterEntryByName()` / `getRosterEntryByAddress()` / `searchRoster()`
+- ✅ `getRoster()` / `getRosterEntryByName()` / `getRosterEntryByAddress()` / `getRosterEntriesByGroup()`
 - ✅ `getRosterGroups()` / `getRosterEntriesByGroup()`
 - ✅ `getLight()` / `setLight()` / `turnOnLight()` / `turnOffLight()` / `listLights()`
 - ✅ `getSensor()` / `setSensor()` / `setSensorActive()` / `setSensorInactive()` / `listSensors()`

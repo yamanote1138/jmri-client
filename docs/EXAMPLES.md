@@ -187,9 +187,9 @@ client.on('connected', async () => {
   const roster = await client.getRoster();
   console.log(`Found ${roster.length} locomotives`);
 
-  // Search for steam locomotives
-  const steamLocos = await client.searchRoster('steam');
-  console.log('Steam locomotives:', steamLocos.map(e => e.name));
+  // Locomotives in a roster group
+  const locos = await client.getRosterEntriesByGroup('locos');
+  console.log('In the locos group:', locos.map(e => e.name));
 
   // Find by address
   const loco = await client.getRosterEntryByAddress(3);
@@ -259,7 +259,6 @@ const client = new JmriClient({
     timeout: 3000     // Wait 3 seconds for pong
   },
 
-  messageQueueSize: 50,
   requestTimeout: 5000
 });
 
