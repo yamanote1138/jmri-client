@@ -514,4 +514,56 @@ describe('SensorManager', () => {
       expect(sensorManager.getSensorState('IS2')).toBe(SensorState.ACTIVE);
     });
   });
+  describe('LCC event-ID system names', () => {
+    const beam = 'MS02.01.57.40.02.66.04.66;02.01.57.40.02.66.04.67';
+    const beamOuter = 'MS02.01.57.40.02.66.04.72;02.01.57.40.02.66.04.73';
+
+    it('sends the name unchanged in get and set requests', async () => {
+      mockClient.request.mockResolvedValue({ type: 'sensor', data: { name: beam, state: SensorState.INACTIVE } });
+
+      await sensorManager.getSensor(beam);
+      await sensorManager.setSensor(beam, SensorState.ACTIVE);
+
+      expect(mockClient.request).toHaveBeenNthCalledWith(1, { type: 'sensor', data: { name: beam } });
+      expect(mockClient.request).toHaveBeenNthCalledWith(2, { type: 'sensor', method: 'post', data: { name: beam, state: SensorState.ACTIVE } });
+    });
+
+    it('keeps two similar names apart in the cache and in events', async () => {
+      const spy = jest.fn();
+      sensorManager.on('sensor:changed', spy);
+
+      mockClient.emit('update', { type: 'sensor', data: { name: beam, state: SensorState.ACTIVE } });
+      mockClient.emit('update', { type: 'sensor', data: { name: beamOuter, state: SensorState.INACTIVE } });
+
+      expect(spy).toHaveBeenCalledWith(beam, SensorState.ACTIVE);
+      expect(spy).toHaveBeenCalledWith(beamOuter, SensorState.INACTIVE);
+      expect(sensorManager.getSensorState(beam)).toBe(SensorState.ACTIVE);
+      expect(sensorManager.getSensorState(beamOuter)).toBe(SensorState.INACTIVE);
+    });
+
+    it('reports every pulse of a beam that blocks and clears again', async () => {
+      const spy = jest.fn();
+      sensorManager.on('sensor:changed', spy);
+
+      for (const state of [SensorState.ACTIVE, SensorState.INACTIVE, SensorState.ACTIVE, SensorState.INACTIVE]) {
+        mockClient.emit('update', { type: 'sensor', data: { name: beam, state } });
+      }
+
+      expect(spy.mock.calls.map(c => c[1])).toEqual([
+        SensorState.ACTIVE, SensorState.INACTIVE, SensorState.ACTIVE, SensorState.INACTIVE
+      ]);
+    });
+
+    it('subscribes by system name when listing returns user names too', async () => {
+      mockClient.requestList.mockResolvedValue([
+        { name: beam, userName: 'beam-inner-right', state: SensorState.INACTIVE, inverted: false, comment: null }
+      ]);
+      mockClient.request.mockResolvedValue({ type: 'sensor', data: { name: beam, userName: 'beam-inner-right', state: SensorState.INACTIVE } });
+
+      const sensors = await sensorManager.watchSensors();
+
+      expect(mockClient.request).toHaveBeenCalledWith({ type: 'sensor', data: { name: beam } });
+      expect(sensors[0].userName).toBe('beam-inner-right');
+    });
+  });
 });

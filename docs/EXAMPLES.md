@@ -175,6 +175,43 @@ client.on('sensor:changed', (name, state) => {
 });
 ```
 
+## Controlling a Show or Automation Inside JMRI
+
+JMRI's JSON interface has no commands for LogixNG or Dispatcher. The usual pattern is to put two memories between your client and the logic that runs inside JMRI:
+
+- a **command** memory that the client writes and the logic watches
+- a **state** memory that the logic writes and the client watches
+
+Create both in JMRI first (JSON cannot create memories). In LogixNG, trigger on a change of the command memory, run the sequence, and write progress to the state memory.
+
+```typescript
+import { JmriClient } from 'jmri-client';
+
+const client = new JmriClient({ host: 'jmri.local', port: 12080 });
+await client.connect();
+
+// Subscribe to both memories and show the state as it changes
+await client.watchMemories();
+client.on('memory:changed', (name, value) => {
+  if (name === 'IMSHOWSTATE') console.log('Show state:', value);   // e.g. 'idle', 'running', 'done'
+});
+
+// Start the show
+await client.setMemory('IMSHOWCOMMAND', 'start');
+
+// Clear the command so the next 'start' is a change again
+await client.setMemory('IMSHOWCOMMAND', null);
+```
+
+Things to know:
+
+- Memory changes are sent to you by system name (`IMSHOWSTATE`), even if you set them by user name.
+- Logic that triggers on a change will not fire twice if you write the same value twice. Have it clear the command memory when it starts, or clear it from the client.
+- The client only sees throttles it acquired itself. It cannot observe a throttle that Dispatcher or LogixNG opened, so report that progress through the state memory.
+- Sensors work the same way for one-shot events: JMRI sends each change, so a short pulse (a beam break) arrives as an `ACTIVE` change followed by an `INACTIVE` change. Keep your own "last seen" time if you need to show it afterwards.
+- JMRI keeps its fast clock in the memories `IMCURRENTTIME` and `IMRATEFACTOR`.
+- JMRI also sends warnings and messages to clients. Listen with `client.on('notification', (n) => console.log(n.type, n.message))`.
+
 ## Roster Search
 
 ```typescript
