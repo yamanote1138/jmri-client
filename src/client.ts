@@ -10,9 +10,11 @@ import { ThrottleManager, ReleaseOptions } from './managers/throttle-manager.js'
 import { TurnoutManager } from './managers/turnout-manager.js';
 import { LightManager } from './managers/light-manager.js';
 import { SensorManager } from './managers/sensor-manager.js';
+import { RouteManager } from './managers/route-manager.js';
+import { MemoryManager } from './managers/memory-manager.js';
 import { SystemConnectionsManager } from './managers/system-connections-manager.js';
 import { JmriClientOptions, PartialClientOptions, mergeOptions } from './types/client-options.js';
-import { PowerState, RosterEntry, RosterGroup, TurnoutState, TurnoutData, LightState, LightData, SensorState, SettableSensorState, SensorData, SystemConnection } from './types/jmri-messages.js';
+import { PowerState, RouteState, RouteData, MemoryValue, MemoryData, RosterEntry, RosterGroup, TurnoutState, TurnoutData, LightState, LightData, SensorState, SettableSensorState, SensorData, SystemConnection } from './types/jmri-messages.js';
 import { ConnectionState, EventArgs } from './types/events.js';
 import type { HelloServer } from './generated/util/hello-server.js';
 import { checkCompatibility, CompatibilityResult, JmriCompatibilityError } from './core/compatibility.js';
@@ -30,6 +32,8 @@ export class JmriClient extends EventEmitter<EventArgs> {
   private throttleManager: ThrottleManager;
   private turnoutManager: TurnoutManager;
   private lightManager: LightManager;
+  private routeManager: RouteManager;
+  private memoryManager: MemoryManager;
   private sensorManager: SensorManager;
   private systemConnectionsManager: SystemConnectionsManager;
   private serverInfo: HelloServer | undefined;
@@ -66,6 +70,8 @@ export class JmriClient extends EventEmitter<EventArgs> {
     this.throttleManager = new ThrottleManager(this.wsClient);
     this.turnoutManager = new TurnoutManager(this.wsClient);
     this.lightManager = new LightManager(this.wsClient);
+    this.routeManager = new RouteManager(this.wsClient);
+    this.memoryManager = new MemoryManager(this.wsClient);
     this.sensorManager = new SensorManager(this.wsClient);
     this.systemConnectionsManager = new SystemConnectionsManager(this.wsClient);
 
@@ -101,7 +107,18 @@ export class JmriClient extends EventEmitter<EventArgs> {
     this.sensorManager.on('sensor:changed', (name: string, state: SensorState) =>
       this.emit('sensor:changed', name, state)
     );
-    for (const manager of [this.lightManager, this.turnoutManager, this.sensorManager]) {
+    this.routeManager.on('route:changed', (name: string, state: RouteState) =>
+      this.emit('route:changed', name, state)
+    );
+    this.memoryManager.on('memory:changed', (name: string, value: MemoryValue) =>
+      this.emit('memory:changed', name, value)
+    );
+    this.wsClient.on('update', (message: any) => {
+      if (message.type === 'message' && message.data) {
+        this.emit('notification', message.data);
+      }
+    });
+    for (const manager of [this.lightManager, this.turnoutManager, this.sensorManager, this.routeManager, this.memoryManager]) {
       manager.on('error', (error: Error) => this.emit('error', error));
     }
     this.throttleManager.on('throttle:acquired', (id: string) =>
@@ -473,6 +490,82 @@ export class JmriClient extends EventEmitter<EventArgs> {
   /** Get all cached sensor states */
   getCachedSensors(): Map<string, SensorState> {
     return this.sensorManager.getCachedSensors();
+  }
+
+  // ============================================================================
+  // Routes
+  // ============================================================================
+
+  /** Get a route's state by system or user name; JMRI then sends you its changes */
+  async getRoute(name: string): Promise<RouteState> {
+    return this.routeManager.getRoute(name);
+  }
+
+  /** Set a route, so that JMRI runs its actions */
+  async activateRoute(name: string): Promise<void> {
+    return this.routeManager.activateRoute(name);
+  }
+
+  /** Toggle a route */
+  async toggleRoute(name: string): Promise<void> {
+    return this.routeManager.toggleRoute(name);
+  }
+
+  /** List all routes (does not subscribe) */
+  async listRoutes(): Promise<RouteData[]> {
+    return this.routeManager.listRoutes();
+  }
+
+  /** List all routes and watch them all (`route:changed`). Call again to pick up routes added later. */
+  async watchRoutes(): Promise<RouteData[]> {
+    return this.routeManager.watchRoutes();
+  }
+
+  /** Get cached route state without a network request */
+  getRouteState(name: string): RouteState | undefined {
+    return this.routeManager.getRouteState(name);
+  }
+
+  /** Get all cached route states */
+  getCachedRoutes(): Map<string, RouteState> {
+    return this.routeManager.getCachedRoutes();
+  }
+
+  // ============================================================================
+  // Memories
+  // ============================================================================
+
+  /**
+   * Get a memory's value by system or user name; JMRI then sends you its changes.
+   * Memories are how scripts, LogixNG and clients share values, such as "start" and "progress".
+   */
+  async getMemory(name: string): Promise<MemoryValue> {
+    return this.memoryManager.getMemory(name);
+  }
+
+  /** Set a memory's value (text), or clear it with null */
+  async setMemory(name: string, value: string | null): Promise<void> {
+    return this.memoryManager.setMemory(name, value);
+  }
+
+  /** List all memories (does not subscribe) */
+  async listMemories(): Promise<MemoryData[]> {
+    return this.memoryManager.listMemories();
+  }
+
+  /** List all memories and watch them all (`memory:changed`). Call again to pick up memories added later. */
+  async watchMemories(): Promise<MemoryData[]> {
+    return this.memoryManager.watchMemories();
+  }
+
+  /** Get a cached memory value without a network request */
+  getMemoryValue(name: string): MemoryValue | undefined {
+    return this.memoryManager.getMemoryValue(name);
+  }
+
+  /** Get all cached memory values */
+  getCachedMemories(): Map<string, MemoryValue> {
+    return this.memoryManager.getCachedMemories();
   }
 
   // ============================================================================

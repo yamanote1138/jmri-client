@@ -12,6 +12,8 @@ import type { RosterEntryServer } from '../generated/roster/rosterEntry-server.j
 import type { TurnoutServer } from '../generated/turnout/turnout-server.js';
 import type { LightServer } from '../generated/light/light-server.js';
 import type { SensorServer } from '../generated/sensor/sensor-server.js';
+import type { RouteServer } from '../generated/route/route-server.js';
+import type { MemoryServer } from '../generated/memory/memory-server.js';
 
 type FunctionKeyDef = RosterEntryServer['functionKeys'][number];
 
@@ -92,11 +94,23 @@ const sensors: SensorServer[] = [
   { name: 'IS3', userName: 'Yard Button', ...bean, inverted: true, state: 4 }
 ];
 
+const routes: RouteServer[] = [
+  { name: 'IORTE1', userName: 'Main Loop', ...bean, state: 4 },
+  { name: 'IORTE2', userName: 'Yard Lead', ...bean, state: 4 }
+];
+
+const memories: MemoryServer[] = [
+  { name: 'IMSHOWSTATE', userName: 'show-state', ...bean, value: 'idle' },
+  { name: 'IMSHOWCOMMAND', userName: 'show-command', ...bean, value: null }
+];
+
 export const mockData = {
   hello,
   systemConnection: { list: connections },
   roster: { list: roster },
   turnout: { list: turnouts },
   light: { list: lights },
-  sensor: { list: sensors }
+  sensor: { list: sensors },
+  route: { list: routes },
+  memory: { list: memories }
 } as const;

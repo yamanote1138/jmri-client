@@ -9,7 +9,18 @@ import type { RosterGroupServer } from '../generated/roster/rosterGroup-server.j
 import type { TurnoutServer } from '../generated/turnout/turnout-server.js';
 import type { LightServer } from '../generated/light/light-server.js';
 import type { SensorServer } from '../generated/sensor/sensor-server.js';
+import type { RouteServer } from '../generated/route/route-server.js';
+import type { MemoryServer } from '../generated/memory/memory-server.js';
 import type { SystemConnectionServer } from '../generated/util/systemConnection-server.js';
+
+/** A route as JMRI reports it */
+export type RouteData = RouteServer;
+
+/** A memory as JMRI reports it */
+export type MemoryData = MemoryServer;
+
+/** What a memory holds: text, or an object when the value is an idTag, reporter or roster entry; null when empty */
+export type MemoryValue = MemoryServer['value'];
 
 /** A turnout as JMRI reports it */
 export type TurnoutData = TurnoutServer;
@@ -161,3 +172,29 @@ export function sensorStateToString(state: SensorState): string {
   }
 }
 
+/**
+ * Route states (JMRI JSON protocol values).
+ * To set a route, a client sends ACTIVE (2) or 8, which means "toggle" in a request;
+ * in JMRI's replies 8 is INCONSISTENT, as for other objects.
+ */
+export enum RouteState {
+  UNKNOWN = 0,
+  ACTIVE = 2,
+  INACTIVE = 4,
+  INCONSISTENT = 8
+}
+
+/** Convert RouteState enum to human-readable string */
+export function routeStateToString(state: RouteState): string {
+  switch (state) {
+    case RouteState.ACTIVE:
+      return 'ACTIVE';
+    case RouteState.INACTIVE:
+      return 'INACTIVE';
+    case RouteState.INCONSISTENT:
+      return 'INCONSISTENT';
+    case RouteState.UNKNOWN:
+    default:
+      return 'UNKNOWN';
+  }
+}

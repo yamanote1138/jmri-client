@@ -41,6 +41,13 @@ Version 6 is built on JMRI's JSON schemas. It needs **JMRI 5.19 or later** (see 
 - New events: `hello`, `compatibility`, `ready`. Do your initial reads in `ready` (it fires after every connect and reconnect), not `connected`.
 - New: `getServerInfo()`, `getCompatibility()`, the `strictVersion` option.
 
+### New in v6
+
+- `watchSensors()`, `watchTurnouts()`, `watchLights()`: list and subscribe to every object. `list...` never subscribed, so a client that only listed saw no changes made by anything else.
+- Routes (`getRoute`, `activateRoute`, `toggleRoute`, `listRoutes`, `watchRoutes`, `route:changed`) and memories (`getMemory`, `setMemory`, `listMemories`, `watchMemories`, `memory:changed`).
+- `notification` event for messages JMRI sends on its own.
+- Typed events: `client.on(...)` checks the event name and its arguments.
+
 ### Errors and types
 
 - A request JMRI refuses rejects with `JmriError` (`code`, and for delete conflicts `conflict` and `forceDelete`).

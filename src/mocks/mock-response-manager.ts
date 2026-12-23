@@ -33,12 +33,20 @@ const DEFAULT_CONNECTION_NAME = 'DCC-EX';
 /** Function keys a new throttle reports (a DCC decoder has F0-F28) */
 const DEFAULT_FUNCTION_COUNT = 29;
 
+/** Route states a client can set: 2 sets the route, 8 toggles it */
+const ACTIVE_ROUTE = 2;
+const TOGGLE_ROUTE = 8;
+const INACTIVE_ROUTE = 4;
+
 const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const error = (code: number, message: string): JmriMessage => ({ type: 'error', data: { code, message } });
 const list = (elements: Array<{ type: string; data: unknown }>): JmriMessage => ({ type: 'list', data: elements });
 
 /** A named bean in the mock data: has a state that clients can read and, for some states, set */
 interface BeanEntry { name: string; userName: string | null; state: number }
+
+/** A memory in the mock data: its value is text (or empty) */
+interface MemoryEntry { name: string; userName: string | null; value: unknown }
 
 /** Starting states, taken from the mock lists */
 const initialStates = (entries: readonly BeanEntry[]): Map<string, number> =>
@@ -55,6 +63,8 @@ export class MockResponseManager {
   private lights: Map<string, LightState> = initialStates(mockData.light.list) as Map<string, LightState>;
   private sensors: Map<string, SensorState> = initialStates(mockData.sensor.list) as Map<string, SensorState>;
   private turnouts: Map<string, TurnoutState> = initialStates(mockData.turnout.list) as Map<string, TurnoutState>;
+  private routes: Map<string, number> = initialStates(mockData.route.list);
+  private memories: Map<string, unknown> = new Map(mockData.memory.list.map(m => [m.name, m.value]));
 
   constructor(options: MockResponseManagerOptions = {}) {
     this.responseDelay = options.responseDelay ?? 50;
@@ -97,6 +107,12 @@ export class MockResponseManager {
 
       case 'sensor':
         return this.getBeanResponse('sensor', message, mockData.sensor.list, this.sensors, [SensorState.ACTIVE, SensorState.INACTIVE]);
+
+      case 'route':
+        return this.getBeanResponse('route', message, mockData.route.list, this.routes, [ACTIVE_ROUTE, TOGGLE_ROUTE], this.toggleRoute);
+
+      case 'memory':
+        return this.getMemoryResponse(message);
 
       case 'ping':
         return { type: 'pong' };
@@ -234,11 +250,12 @@ export class MockResponseManager {
    * Objects are found by system or user name; only the `settable` states change a bean, like JMRI.
    */
   private getBeanResponse(
-    type: 'turnout' | 'light' | 'sensor',
+    type: 'turnout' | 'light' | 'sensor' | 'route',
     message: JmriMessage,
     entries: readonly BeanEntry[],
     states: Map<string, number>,
-    settable: number[]
+    settable: number[],
+    resolve: (requested: number, current: number) => number = requested => requested
   ): JmriMessage {
     const current = (entry: BeanEntry) => ({ ...copy(entry), state: states.get(entry.name) ?? entry.state });
 
@@ -257,10 +274,39 @@ export class MockResponseManager {
     }
 
     if (message.method === 'post' && settable.includes(message.data?.state)) {
-      states.set(entry.name, message.data.state);
+      states.set(entry.name, resolve(message.data.state, current(entry).state));
     }
 
     return { type, data: current(entry) };
+  }
+
+  /** A route set to 2 becomes active; 8 toggles it (a simplification: JMRI runs the route's actions) */
+  private toggleRoute = (requested: number, current: number): number =>
+    requested === TOGGLE_ROUTE ? (current === ACTIVE_ROUTE ? INACTIVE_ROUTE : ACTIVE_ROUTE) : requested;
+
+  /** Get the response for a memory: found by system or user name, set with `value` */
+  private getMemoryResponse(message: JmriMessage): JmriMessage {
+    const memory = (entry: MemoryEntry) => ({ ...copy(entry), value: this.memories.get(entry.name) ?? null });
+
+    if (message.method === 'list') {
+      return list(mockData.memory.list.map(entry => ({ type: 'memory', data: memory(entry) })));
+    }
+
+    const requested = message.data?.name;
+    if (!requested) {
+      return error(400, 'A memory message needs a name.');
+    }
+
+    const entry = mockData.memory.list.find(e => e.name === requested || e.userName === requested);
+    if (!entry) {
+      return error(404, `Object type memory named "${requested}" not found.`);
+    }
+
+    if (message.method === 'post' && message.data && 'value' in message.data) {
+      this.memories.set(entry.name, message.data.value);
+    }
+
+    return { type: 'memory', data: memory(entry) };
   }
 
   /**
@@ -296,6 +342,16 @@ export class MockResponseManager {
     return this.sensors;
   }
 
+  /** Get all route states (for testing) */
+  getRoutes(): Map<string, number> {
+    return this.routes;
+  }
+
+  /** Get all memory values (for testing) */
+  getMemories(): Map<string, unknown> {
+    return this.memories;
+  }
+
   /**
    * Get all turnout states (for testing)
    */
@@ -313,6 +369,8 @@ export class MockResponseManager {
     this.lights = initialStates(mockData.light.list) as Map<string, LightState>;
     this.sensors = initialStates(mockData.sensor.list) as Map<string, SensorState>;
     this.turnouts = initialStates(mockData.turnout.list) as Map<string, TurnoutState>;
+    this.routes = initialStates(mockData.route.list);
+    this.memories = new Map(mockData.memory.list.map(m => [m.name, m.value]));
   }
 
   /**

@@ -2,7 +2,8 @@
  * Event types for JmriClient EventEmitter
  */
 
-import { PowerState, TurnoutState, LightState, SensorState } from './jmri-messages.js';
+import { PowerState, TurnoutState, LightState, SensorState, RouteState, MemoryValue } from './jmri-messages.js';
+import type { MessageServer } from '../generated/message/message-server.js';
 import type { ThrottleServer } from '../generated/throttle/throttle-server.js';
 import type { HelloServer } from '../generated/util/hello-server.js';
 import type { CompatibilityResult } from '../core/compatibility.js';
@@ -47,6 +48,15 @@ export interface EventPayloads {
 
   // Sensor events
   'sensor:changed': [name: string, state: SensorState];
+
+  // Route events
+  'route:changed': [name: string, state: RouteState];
+
+  // Memory events
+  'memory:changed': [name: string, value: MemoryValue];
+
+  // Messages JMRI sends on its own: warnings, errors and notices for the user
+  'notification': MessageServer;
 
   // Throttle events
   'throttle:acquired': string; // throttle ID

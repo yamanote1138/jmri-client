@@ -575,3 +575,16 @@ describe('JmriClient ready event', () => {
     expect(ready).toHaveBeenCalledTimes(1); // from the mock's own supported hello only
   });
 });
+
+describe('JmriClient notifications', () => {
+  it('emits the messages JMRI sends on its own', () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: { enabled: true, responseDelay: 0 } });
+    const seen: any[] = [];
+    client.on('notification', n => seen.push(n));
+
+    (client as any).wsClient.emit('update', { type: 'message', data: { message: 'Show stopped', type: 'warning', context: null, locale: 'en' } });
+    (client as any).wsClient.emit('update', { type: 'sensor', data: { name: 'IS1', state: 2 } });
+
+    expect(seen).toEqual([{ message: 'Show stopped', type: 'warning', context: null, locale: 'en' }]);
+  });
+});

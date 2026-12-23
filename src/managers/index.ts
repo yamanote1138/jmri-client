@@ -10,3 +10,5 @@ export * from './named-object-manager.js';
 export * from './light-manager.js';
 export * from './sensor-manager.js';
 export * from './system-connections-manager.js';
+export * from './route-manager.js';
+export * from './memory-manager.js';

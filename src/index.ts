@@ -26,6 +26,10 @@ export {
   TurnoutState,
   LightState,
   SensorState,
+  RouteState,
+  MemoryValue,
+  RouteData,
+  MemoryData,
   SettableSensorState,
   RosterEntry,
   RosterGroup,
@@ -50,7 +54,7 @@ export type { ReleaseOptions } from './managers/throttle-manager.js';
 
 // Export utility functions
 export { isThrottleFunctionKey, isValidSpeed } from './types/throttle.js';
-export { powerStateToString, turnoutStateToString, lightStateToString, sensorStateToString } from './types/jmri-messages.js';
+export { powerStateToString, turnoutStateToString, lightStateToString, sensorStateToString, routeStateToString } from './types/jmri-messages.js';
 
 // Export mock system for testing and demo purposes
 export { MockResponseManager, mockResponseManager, mockData } from './mocks/index.js';

@@ -34,6 +34,8 @@ export interface ListElementTypes {
   turnout: 'turnout';
   light: 'light';
   sensor: 'sensor';
+  route: 'route';
+  memory: 'memory';
 }
 
 export type ListType = keyof ListElementTypes;

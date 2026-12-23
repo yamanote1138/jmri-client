@@ -12,7 +12,7 @@ WebSocket client for [JMRI](http://jmri.sourceforge.net/) with real-time updates
 
 - ✅ **WebSocket-based** - Real-time bidirectional communication
 - ✅ **Event-driven** - Subscribe to power changes, throttle updates, and more
-- ✅ **Layout objects** - Turnouts, lights, and sensors (get, set, list, and live change events)
+- ✅ **Layout objects** - Turnouts, lights, sensors, routes and memories (get, set, list, watch, and live change events)
 - ✅ **Full Throttle Control** - Speed (0.0-1.0), direction, and functions (F0-F84)
 - ✅ **Browser & Node.js** - Works in browsers and Node.js with auto-detection
 - ✅ **Mock Mode** - Test and demo without JMRI hardware

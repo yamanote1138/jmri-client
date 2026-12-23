@@ -3,7 +3,7 @@
 // adds, removes or renumbers a state, `tsc` fails here until the enum is updated.
 
 import type { ServerMessageData } from '../generated/index.js';
-import type { PowerState, TurnoutState, LightState, SensorState } from './jmri-messages.js';
+import type { PowerState, TurnoutState, LightState, SensorState, RouteState } from './jmri-messages.js';
 
 /** `${E}` turns a numeric enum into the union of its values as strings, comparable with a literal union */
 type Values<T extends number> = `${T}`;
@@ -20,3 +20,4 @@ export type PowerStateMatchesSchema = Expect<Aligned<PowerState, ServerMessageDa
 export type TurnoutStateMatchesSchema = Expect<Aligned<TurnoutState, ServerMessageData['turnout']['state']>>;
 export type LightStateMatchesSchema = Expect<Aligned<LightState, ServerMessageData['light']['state']>>;
 export type SensorStateMatchesSchema = Expect<Aligned<SensorState, ServerMessageData['sensor']['state']>>;
+export type RouteStateMatchesSchema = Expect<Aligned<RouteState, ServerMessageData['route']['state']>>;

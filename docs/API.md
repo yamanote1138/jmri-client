@@ -56,6 +56,13 @@ client.on('light:changed', (name: string, state: LightState) => { });
 // Sensor events
 client.on('sensor:changed', (name: string, state: SensorState) => { });
 
+// Route and memory events
+client.on('route:changed', (name: string, state: RouteState) => { });
+client.on('memory:changed', (name: string, value: MemoryValue) => { });
+
+// Messages JMRI sends on its own (warnings, errors, notices)
+client.on('notification', (n: { message: string; type: 'error' | 'info' | 'success' | 'warning' }) => { });
+
 // Throttle events
 client.on('throttle:acquired', (throttleId: string) => { });
 client.on('throttle:updated', (throttleId: string, data: Partial<ThrottleServer>) => { });  // JMRI's confirmation of a change
@@ -264,9 +271,35 @@ client.on('sensor:changed', (name: string, state: SensorState) => {
 
 Setting is mostly useful for internal sensors (`IS...`); JMRI may refuse to set a hardware sensor. `SensorData.inverted` tells you whether JMRI has the sensor inverted; the reported state already accounts for it.
 
-## How Turnouts, Lights, and Sensors Behave
+## Memories
 
-These three work the same way:
+A memory is a named value that JMRI scripts, LogixNG, Dispatcher and clients all share. It is the usual way for a client to talk to logic that runs inside JMRI: set a memory to start something, read another that reports progress.
+
+```typescript
+const memories = await client.watchMemories();        // list + subscribe to every memory
+client.on('memory:changed', (name, value) => { });    // value: string | null (or an object for idTag, reporter, roster entry)
+
+await client.setMemory('show-command', 'start');      // by system name or user name
+await client.setMemory('show-command', null);         // clear
+const state = await client.getMemory('show-state');   // also subscribes to it
+```
+
+Notes: values are text. JMRI's JSON cannot create or delete memories (405); create them in JMRI. JMRI keeps the fast clock in memories `IMCURRENTTIME` and `IMRATEFACTOR`.
+
+## Routes
+
+```typescript
+await client.activateRoute('Main Loop');   // JMRI runs the route's actions
+await client.toggleRoute('Main Loop');
+const state: RouteState = await client.getRoute('Main Loop');
+const routes = await client.watchRoutes();  // list + subscribe; 'route:changed'
+```
+
+JMRI's JSON cannot create or delete routes (405). Not tested against a live JMRI: the bench has no routes.
+
+## How Turnouts, Lights, Sensors, Routes and Memories Behave
+
+These work the same way (a memory's value is its text, in place of a state):
 
 - **Watching changes:** `getTurnout`, `getLight`, `getSensor` and the `set...` methods tell JMRI to send you that object's changes. `list...` doesn't: JMRI re-sends a list only when objects are added or removed, never for state changes. To follow everything, call `watchTurnouts()`, `watchLights()` or `watchSensors()`. Each lists the objects and subscribes to all of them, and returns the list with current states. Call it again to pick up objects added later.
 - **Reconnects:** after a reconnect, everything you've fetched or set is fetched again, so changes keep coming. Anything that changed while you were disconnected fires its change event. If JMRI says an object no longer exists, it's dropped and the client emits `error`.

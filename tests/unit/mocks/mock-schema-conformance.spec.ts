@@ -45,6 +45,14 @@ describe('mock mode conforms to the JMRI schemas', () => {
     await client.listSensors();
     await client.getSensor('IS1');
     await client.setSensor('IS1', SensorState.ACTIVE);
+    await client.listRoutes();
+    await client.getRoute('IORTE1');
+    await client.activateRoute('IORTE1');
+    await client.toggleRoute('IORTE1');
+    await client.listMemories();
+    await client.getMemory('IMSHOWSTATE');
+    await client.setMemory('IMSHOWCOMMAND', 'start');
+    await client.setMemory('IMSHOWCOMMAND', null);
     const id = await client.acquireThrottle({ address: 3, isLongAddress: false, prefix: 'D' });
     await client.setThrottleSpeed(id, 0.5);
     await client.setThrottleDirection(id, false);
@@ -63,7 +71,7 @@ describe('mock mode conforms to the JMRI schemas', () => {
 
   it('exercised every kind of message', () => {
     const types = new Set(exchanges.map(e => e.request.type));
-    for (const t of ['power', 'systemConnections', 'roster', 'rosterGroup', 'turnout', 'light', 'sensor', 'throttle']) {
+    for (const t of ['power', 'systemConnections', 'roster', 'rosterGroup', 'turnout', 'light', 'sensor', 'route', 'memory', 'throttle']) {
       expect(types).toContain(t);
     }
   });
