@@ -244,7 +244,7 @@ await client.setSensorActive('IS1');    // Convenience method
 await client.setSensorInactive('IS1');  // Convenience method
 
 // List all sensors (does not subscribe). To follow every sensor, use watchSensors() instead:
-const sensors = await client.watchSensors();   // list + subscribe; then 'sensor:changed' fires for each change
+const watched = await client.watchSensors();   // list + subscribe; then 'sensor:changed' fires for each change
 
 // Or just list them (does not subscribe; call getSensor for the ones you want to watch)
 const sensors: SensorData[] = await client.listSensors();
