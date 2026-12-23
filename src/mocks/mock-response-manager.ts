@@ -1,9 +1,13 @@
 /**
  * Mock Response Manager
- * Generates mock JMRI responses for testing and demo purposes
+ * Generates mock JMRI responses for testing and demo purposes.
+ *
+ * Replies copy the wire format of a real JMRI 5.19 server: lists arrive in a `{type: "list"}`
+ * envelope of `{type, data}` elements, unknown objects answer a 404 error, and every payload
+ * carries the fields its JMRI schema requires.
  */
 
-import { JmriMessage, PowerState, PowerMessage, HelloMessage, PongMessage, GoodbyeMessage, TurnoutState, LightState, SensorState } from '../types/jmri-messages.js';
+import { JmriMessage, PowerState, TurnoutState, LightState, SensorState } from '../types/jmri-messages.js';
 import { mockData } from './mock-data.js';
 
 export interface MockResponseManagerOptions {
@@ -19,10 +23,26 @@ export interface MockResponseManagerOptions {
   initialPowerState?: PowerState;
 }
 
-/** Starting sensor states, taken from the mock sensor list */
-function initialSensorStates(): Map<string, SensorState> {
-  return new Map(mockData.sensor.list.map(entry => [entry.data.name, entry.data.state as SensorState]));
-}
+/** JMRI's name for the virtual roster group that holds every entry */
+const ALL_ENTRIES = 'All Entries';
+
+/** The connection that answers when a request names no prefix */
+const DEFAULT_PREFIX = 'D';
+const DEFAULT_CONNECTION_NAME = 'DCC-EX';
+
+/** Function keys a new throttle reports (a DCC decoder has F0-F28) */
+const DEFAULT_FUNCTION_COUNT = 29;
+
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+const error = (code: number, message: string): JmriMessage => ({ type: 'error', data: { code, message } });
+const list = (elements: Array<{ type: string; data: unknown }>): JmriMessage => ({ type: 'list', data: elements });
+
+/** A named bean in the mock data: has a state that clients can read and, for some states, set */
+interface BeanEntry { name: string; userName: string | null; state: number }
+
+/** Starting states, taken from the mock lists */
+const initialStates = (entries: readonly BeanEntry[]): Map<string, number> =>
+  new Map(entries.map(entry => [entry.name, entry.state]));
 
 /**
  * Manages mock responses for JMRI protocol
@@ -32,17 +52,9 @@ export class MockResponseManager {
   private powerState: PowerState;
   private powerStateByPrefix: Map<string, PowerState> = new Map();
   private throttles: Map<string, any> = new Map();
-  private lights: Map<string, LightState> = new Map([
-    ['IL1', LightState.OFF],
-    ['IL2', LightState.OFF],
-    ['IL3', LightState.ON]
-  ]);
-  private sensors: Map<string, SensorState> = initialSensorStates();
-  private turnouts: Map<string, TurnoutState> = new Map([
-    ['LT1', TurnoutState.CLOSED],
-    ['LT2', TurnoutState.CLOSED],
-    ['LT3', TurnoutState.THROWN]
-  ]);
+  private lights: Map<string, LightState> = initialStates(mockData.light.list) as Map<string, LightState>;
+  private sensors: Map<string, SensorState> = initialStates(mockData.sensor.list) as Map<string, SensorState>;
+  private turnouts: Map<string, TurnoutState> = initialStates(mockData.turnout.list) as Map<string, TurnoutState>;
 
   constructor(options: MockResponseManagerOptions = {}) {
     this.responseDelay = options.responseDelay ?? 50;
@@ -58,13 +70,15 @@ export class MockResponseManager {
       await this.delay(this.responseDelay);
     }
 
-    // Route to appropriate handler based on message type
     switch (message.type) {
       case 'hello':
-        return this.getHelloResponse();
+        return { type: 'hello', data: copy(mockData.hello) };
 
       case 'power':
         return this.getPowerResponse(message);
+
+      case 'systemConnections':
+        return list(mockData.systemConnection.list.map(data => ({ type: 'systemConnection', data: copy(data) })));
 
       case 'roster':
         return this.getRosterResponse(message);
@@ -76,19 +90,19 @@ export class MockResponseManager {
         return this.getThrottleResponse(message);
 
       case 'light':
-        return this.getLightResponse(message);
+        return this.getBeanResponse('light', message, mockData.light.list, this.lights, [LightState.ON, LightState.OFF]);
 
       case 'turnout':
-        return this.getTurnoutResponse(message);
+        return this.getBeanResponse('turnout', message, mockData.turnout.list, this.turnouts, [TurnoutState.CLOSED, TurnoutState.THROWN]);
 
       case 'sensor':
-        return this.getSensorResponse(message);
+        return this.getBeanResponse('sensor', message, mockData.sensor.list, this.sensors, [SensorState.ACTIVE, SensorState.INACTIVE]);
 
       case 'ping':
-        return this.getPingResponse();
+        return { type: 'pong' };
 
       case 'goodbye':
-        return this.getGoodbyeResponse();
+        return { type: 'goodbye' };
 
       default:
         return null;
@@ -96,68 +110,73 @@ export class MockResponseManager {
   }
 
   /**
-   * Get hello response (connection establishment)
+   * Get power response, with optional per-prefix state tracking.
+   * Like JMRI, a request without a prefix is answered by the default connection.
    */
-  private getHelloResponse(): HelloMessage {
-    return JSON.parse(JSON.stringify(mockData.hello));
-  }
+  private getPowerResponse(message: JmriMessage): JmriMessage {
+    const requested = message.data?.prefix as string | undefined;
+    const isDefault = requested === undefined || requested === DEFAULT_PREFIX;
+    const prefix = requested ?? DEFAULT_PREFIX;
 
-  /**
-   * Get power response, with optional per-prefix state tracking
-   */
-  private getPowerResponse(message: JmriMessage): PowerMessage {
-    const prefix = message.data?.prefix as string | undefined;
-
-    // Handle power state change
     if (message.method === 'post' && message.data?.state !== undefined) {
-      if (prefix !== undefined) {
+      if (isDefault) {
+        this.powerState = message.data.state;
+      } else {
         this.powerStateByPrefix.set(prefix, message.data.state);
-        return { type: 'power', data: { state: message.data.state, prefix } };
       }
-      this.powerState = message.data.state;
-      return { type: 'power', data: { state: this.powerState } };
     }
 
-    // Return current power state for the requested prefix
-    if (prefix !== undefined) {
-      const state = this.powerStateByPrefix.get(prefix) ?? PowerState.UNKNOWN;
-      return { type: 'power', data: { state, prefix } };
-    }
-
-    return { type: 'power', data: { state: this.powerState } };
-  }
-
-  /**
-   * Get roster response, optionally filtered by group
-   */
-  private getRosterResponse(message: JmriMessage): JmriMessage {
-    if (message.type === 'roster' && message.method === 'list') {
-      const all = JSON.parse(JSON.stringify(mockData.roster.list));
-      const group = message.params?.group;
-      if (group) {
-        return {
-          type: 'roster',
-          data: all.filter((e: any) => e.data.rosterGroups?.includes(group))
-        };
-      }
-      return { type: 'roster', data: all };
-    }
-
-    return { type: 'roster', data: [] };
-  }
-
-  /**
-   * Get roster group response
-   */
-  private getRosterGroupResponse(): JmriMessage {
+    const state = isDefault ? this.powerState : (this.powerStateByPrefix.get(prefix) ?? PowerState.UNKNOWN);
     return {
-      type: 'rosterGroup',
-      data: JSON.parse(JSON.stringify(mockData.rosterGroup.list))
+      type: 'power',
+      data: { name: isDefault ? DEFAULT_CONNECTION_NAME : prefix, state, default: isDefault, prefix }
     };
   }
 
   /**
-   * Get throttle response
+   * Get roster response. Filters in `data` narrow the list, as in JMRI's roster schema;
+   * a group filter of "All Entries" keeps everything.
+   */
+  private getRosterResponse(message: JmriMessage): JmriMessage {
+    if (message.method && message.method !== 'list' && message.method !== 'get') {
+      return error(405, `Method ${message.method} is not allowed for roster.`);
+    }
+
+    const filter = message.data ?? {};
+    const matches = mockData.roster.list.filter(entry =>
+      (filter.group === undefined || filter.group === ALL_ENTRIES || entry.rosterGroups.includes(filter.group)) &&
+      (filter.name === undefined || entry.name === filter.name) &&
+      (filter.address === undefined || entry.address === filter.address) &&
+      (filter.road === undefined || entry.road === filter.road) &&
+      (filter.number === undefined || entry.number === filter.number) &&
+      (filter.mfg === undefined || entry.mfg === filter.mfg) &&
+      (filter.decoderModel === undefined || entry.decoderModel === filter.decoderModel) &&
+      (filter.decoderFamily === undefined || entry.decoderFamily === filter.decoderFamily)
+    );
+
+    return list(matches.map(data => ({ type: 'rosterEntry', data: copy(data) })));
+  }
+
+  /**
+   * Get roster group response: the virtual "All Entries" group, then each group with its size
+   */
+  private getRosterGroupResponse(): JmriMessage {
+    const counts = new Map<string, number>();
+    for (const entry of mockData.roster.list) {
+      for (const group of entry.rosterGroups) {
+        counts.set(group, (counts.get(group) ?? 0) + 1);
+      }
+    }
+
+    return list([
+      { type: 'rosterGroup', data: { name: ALL_ENTRIES, length: mockData.roster.list.length } },
+      ...[...counts].map(([name, length]) => ({ type: 'rosterGroup', data: { name, length } }))
+    ]);
+  }
+
+  /**
+   * Get throttle response.
+   * JMRI sends throttle replies without an id; the mock does the same by omitting it.
    */
   private getThrottleResponse(message: JmriMessage): JmriMessage {
     const data = message.data || {};
@@ -165,16 +184,18 @@ export class MockResponseManager {
     // Acquire throttle
     if (data.address !== undefined && !data.throttle) {
       const throttleId = data.name || `MOCK-${data.address}`;
+      const functions: Record<string, boolean> = {};
+      for (let i = 0; i < DEFAULT_FUNCTION_COUNT; i++) functions[`F${i}`] = false;
+
       const throttleState: any = {
+        name: throttleId,
         throttle: throttleId,
         address: data.address,
         speed: 0,
         forward: true,
-        F0: false,
-        F1: false,
-        F2: false,
-        F3: false,
-        F4: false,
+        speedSteps: 126,
+        clients: 1,
+        ...functions,
         ...(data.prefix !== undefined && { prefix: data.prefix })
       };
 
@@ -186,127 +207,60 @@ export class MockResponseManager {
     // Release throttle
     if (data.release !== undefined && data.throttle) {
       this.throttles.delete(data.throttle);
-      return {
-        type: 'throttle',
-        data: {}
-      };
+      return { type: 'throttle', data: { release: null, name: data.throttle, throttle: data.throttle } };
     }
 
-    // Throttle control (speed, direction, functions)
+    // Throttle control (speed, direction, functions): JMRI answers with the values that changed
     if (data.throttle) {
-      const throttleState = this.throttles.get(data.throttle);
+      const throttleState = this.throttles.get(data.throttle) ?? { name: data.throttle, throttle: data.throttle, address: 0, speed: 0, forward: true };
+      this.throttles.set(data.throttle, throttleState);
 
-      if (!throttleState) {
-        // Throttle not found - this shouldn't normally happen in mock mode
-        // but we'll create it on the fly
-        const newState = {
-          throttle: data.throttle,
-          address: 0,
-          speed: 0,
-          forward: true
-        };
-        this.throttles.set(data.throttle, newState);
-        return {
-          type: 'throttle',
-          data: { ...newState }
-        };
-      }
-
-      // Update throttle state
-      if (data.speed !== undefined) {
-        throttleState.speed = data.speed;
-      }
-      if (data.forward !== undefined) {
-        throttleState.forward = data.forward;
-      }
-
-      // Update function keys
-      for (let i = 0; i <= 68; i++) {
-        const key = `F${i}`;
-        if (data[key] !== undefined) {
-          throttleState[key] = data[key];
+      const changed: Record<string, unknown> = {};
+      for (const [key, value] of Object.entries(data)) {
+        if (key === 'speed' || key === 'forward' || /^F\d+$/.test(key)) {
+          throttleState[key] = value;
+          changed[key] = value;
         }
       }
 
-      // Return updated state (no response for throttle control commands)
-      return {
-        type: 'throttle',
-        data: {}
-      };
+      return { type: 'throttle', data: { name: data.throttle, throttle: data.throttle, ...changed } };
     }
 
-    return {
-      type: 'throttle',
-      data: {}
-    };
+    return error(400, 'A throttle message needs a throttle name.');
   }
 
   /**
-   * Get light response
+   * Get the response for a named bean (turnout, light or sensor).
+   * Objects are found by system or user name; only the `settable` states change a bean, like JMRI.
    */
-  private getLightResponse(message: JmriMessage): JmriMessage {
-    // List all lights
+  private getBeanResponse(
+    type: 'turnout' | 'light' | 'sensor',
+    message: JmriMessage,
+    entries: readonly BeanEntry[],
+    states: Map<string, number>,
+    settable: number[]
+  ): JmriMessage {
+    const current = (entry: BeanEntry) => ({ ...copy(entry), state: states.get(entry.name) ?? entry.state });
+
     if (message.method === 'list') {
-      return {
-        type: 'light',
-        data: JSON.parse(JSON.stringify(mockData.light.list))
-      };
+      return list(entries.map(entry => ({ type, data: current(entry) })));
     }
 
-    const name = message.data?.name;
-    if (!name) {
-      return { type: 'light', data: { name: '', state: LightState.UNKNOWN } };
+    const requested = message.data?.name;
+    if (!requested) {
+      return error(400, `A ${type} message needs a name.`);
     }
 
-    // Set light state
-    if (message.method === 'post' && message.data?.state !== undefined) {
-      this.lights.set(name, message.data.state);
+    const entry = entries.find(e => e.name === requested || e.userName === requested);
+    if (!entry) {
+      return error(404, `Object type ${type} named "${requested}" not found.`);
     }
 
-    // Get or confirm current state
-    const state = this.lights.get(name) ?? LightState.UNKNOWN;
-    return { type: 'light', data: { name, state } };
-  }
-
-  /**
-   * Get turnout response
-   */
-  private getTurnoutResponse(message: JmriMessage): JmriMessage {
-    // List all turnouts
-    if (message.method === 'list') {
-      return {
-        type: 'turnout',
-        data: JSON.parse(JSON.stringify(mockData.turnout.list))
-      };
+    if (message.method === 'post' && settable.includes(message.data?.state)) {
+      states.set(entry.name, message.data.state);
     }
 
-    const name = message.data?.name;
-    if (!name) {
-      return { type: 'turnout', data: { name: '', state: TurnoutState.UNKNOWN } };
-    }
-
-    // Set turnout state
-    if (message.method === 'post' && message.data?.state !== undefined) {
-      this.turnouts.set(name, message.data.state);
-    }
-
-    // Get or confirm current state
-    const state = this.turnouts.get(name) ?? TurnoutState.UNKNOWN;
-    return { type: 'turnout', data: { name, state } };
-  }
-
-  /**
-   * Get ping response (pong)
-   */
-  private getPingResponse(): PongMessage {
-    return JSON.parse(JSON.stringify(mockData.pong));
-  }
-
-  /**
-   * Get goodbye response
-   */
-  private getGoodbyeResponse(): GoodbyeMessage {
-    return JSON.parse(JSON.stringify(mockData.goodbye));
+    return { type, data: current(entry) };
   }
 
   /**
@@ -321,38 +275,6 @@ export class MockResponseManager {
    */
   setPowerState(state: PowerState): void {
     this.powerState = state;
-  }
-
-  /** Get sensor response (only ACTIVE/INACTIVE posts change state, like JMRI) */
-  private getSensorResponse(message: JmriMessage): JmriMessage {
-    if (message.method === 'list') {
-      return {
-        type: 'sensor',
-        data: mockData.sensor.list.map(entry => ({
-          type: 'sensor',
-          data: { ...entry.data, properties: [], state: this.sensors.get(entry.data.name) ?? entry.data.state }
-        }))
-      };
-    }
-
-    const requestedName = message.data?.name;
-    if (!requestedName) {
-      return { type: 'sensor', data: { name: '', state: SensorState.UNKNOWN } };
-    }
-
-    const entry = mockData.sensor.list.find(e => e.data.name === requestedName || e.data.userName === requestedName);
-    const name = entry?.data.name ?? requestedName;
-    if (!this.sensors.has(name)) {
-      return { type: 'error', data: { code: 404, message: `Unable to access sensor ${requestedName}.` } };
-    }
-
-    const requested = message.data?.state;
-    if (message.method === 'post' && (requested === SensorState.ACTIVE || requested === SensorState.INACTIVE)) {
-      this.sensors.set(name, requested);
-    }
-
-    const state = this.sensors.get(name) ?? SensorState.UNKNOWN;
-    return { type: 'sensor', data: { name, userName: entry?.data.userName ?? null, inverted: entry?.data.inverted ?? false, state } };
   }
 
   /**
@@ -388,17 +310,9 @@ export class MockResponseManager {
     this.powerState = PowerState.OFF;
     this.powerStateByPrefix.clear();
     this.throttles.clear();
-    this.lights = new Map([
-      ['IL1', LightState.OFF],
-      ['IL2', LightState.OFF],
-      ['IL3', LightState.ON]
-    ]);
-    this.sensors = initialSensorStates();
-    this.turnouts = new Map([
-      ['LT1', TurnoutState.CLOSED],
-      ['LT2', TurnoutState.CLOSED],
-      ['LT3', TurnoutState.THROWN]
-    ]);
+    this.lights = initialStates(mockData.light.list) as Map<string, LightState>;
+    this.sensors = initialStates(mockData.sensor.list) as Map<string, SensorState>;
+    this.turnouts = initialStates(mockData.turnout.list) as Map<string, TurnoutState>;
   }
 
   /**

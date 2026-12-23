@@ -42,7 +42,7 @@ console.log(roster); // Returns mock roster data
 
 ## Mock Data
 
-All mock responses are defined in `src/mocks/mock-data.ts`. The mock data includes:
+The mock world is defined in `src/mocks/mock-data.ts`. Every value is typed with the generated JMRI schema types, and the mock replies are copied from a real JMRI 5.19 server: lists arrive in a `{ "type": "list" }` envelope, unknown objects answer a 404 error, and each payload has the fields its JMRI schema requires. `tests/unit/mocks/mock-schema-conformance.spec.ts` drives the client in mock mode and checks every message it sends and every reply it gets against the JMRI schemas, so the mock can't drift from JMRI unnoticed. The mock data includes:
 
 ### Hello Response
 Connection establishment response with JMRI version info:
@@ -50,8 +50,8 @@ Connection establishment response with JMRI version info:
 {
   "type": "hello",
   "data": {
-    "JMRI": "5.16",
-    "json": "5.0",
+    "JMRI": "5.19.2",
+    "json": "5.6.0",
     "version": "v5",
     "heartbeat": 13500,
     "railroad": "Demo Railroad",
@@ -161,7 +161,7 @@ The mock data is shared between the mock system and unit tests, ensuring consist
 ```typescript
 import { mockData, MockResponseManager } from 'jmri-client';
 
-// Access mock data directly (array of roster entry wrappers)
+// Access mock data directly (an array of roster entries, typed from the JMRI schema)
 const rosterData = mockData.roster.list;
 
 // Or use the response manager
@@ -170,13 +170,17 @@ const response = await mockManager.getMockResponse({
   type: 'roster',
   method: 'list'
 });
+// response.type === 'list'; response.data is an array of { type: 'rosterEntry', data }
 ```
+
+A roster request can carry the filters from JMRI's roster schema in `data` (`group`, `name`, `address`, `road`, `number`, `mfg`, `decoderModel`, `decoderFamily`), for example `{ type: 'roster', data: { group: 'steam' } }`. The group `All Entries` keeps every entry.
 
 ## Stateful Behavior
 
 The mock system maintains state for realistic behavior:
 
-- **Power state** - Remembers if power is ON or OFF; tracked independently per connection prefix when one is supplied
+- **Power state** - Remembers if power is ON or OFF; tracked independently per connection prefix when one is supplied. A request with no prefix goes to the default connection `D`
+- **Unknown objects** - A turnout, light or sensor that doesn't exist answers a 404 error, as JMRI does
 - **Light states** - Tracks ON/OFF state per light
 - **Sensor states** - Tracks ACTIVE/INACTIVE state per sensor (other posted states are ignored, like JMRI)
 - **Turnout states** - Tracks CLOSED/THROWN state per turnout
