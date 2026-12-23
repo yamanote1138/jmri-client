@@ -6,9 +6,6 @@ import { WebSocketClient } from '../core/websocket-client.js';
 import type { RosterEntryServer } from '../generated/roster/rosterEntry-server.js';
 import type { RosterGroupServer } from '../generated/roster/rosterGroup-server.js';
 
-/** JMRI's name for the virtual roster group holding every entry */
-const ALL_ENTRIES_GROUP = 'All Entries';
-
 /**
  * Manages the locomotive roster
  */
@@ -91,16 +88,11 @@ export class RosterManager {
   }
 
   /**
-   * Get roster entries belonging to a specific group.
-   * The filter is sent to JMRI, but JMRI 5.19 ignores it (its roster list handler drops the
-   * request data), so the result is also filtered here by each entry's `rosterGroups`.
-   * "All Entries" is JMRI's virtual group for everything and isn't listed on entries.
+   * Get roster entries belonging to a specific group (filtered by JMRI;
+   * "All Entries" is JMRI's virtual group holding everything)
    */
   async getRosterEntriesByGroup(group: string): Promise<RosterEntryServer[]> {
-    const entries = await this.client.requestList('roster', { group });
-
-    if (group === ALL_ENTRIES_GROUP) return entries;
-    return entries.filter(entry => entry.rosterGroups.includes(group));
+    return this.client.requestList('roster', { group });
   }
 
   /**

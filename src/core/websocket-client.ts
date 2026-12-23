@@ -243,14 +243,16 @@ export class WebSocketClient extends EventEmitter {
   /**
    * List every object of a type. JMRI may answer with an array of `{type, data}` messages
    * or a bare array; either way the element payloads are returned unwrapped.
-   * Filters (e.g. roster `group`) go in `data`, as the schemas specify.
+   * Filters (e.g. roster `group`) go in `data`, as the schemas specify. A filtered request is sent
+   * as `get`, not `list`: JMRI's roster `list` handler drops the request data (so it ignores every
+   * filter), while `get` honors them, and answers with the same array.
    */
   async requestList<L extends ListType>(
     listType: L,
     ...args: [ListFilter<L>] extends [never] ? [timeout?: number] : [filter?: ListFilter<L>, timeout?: number]
   ): Promise<ListElement<L>[]> {
     const [filter, timeout] = (args.length > 1 || typeof args[0] === 'object' ? args : [undefined, args[0]]) as [object | undefined, number | undefined];
-    const message: JmriMessage = { type: listType, method: 'list', ...(filter && { data: filter }) };
+    const message: JmriMessage = filter ? { type: listType, data: filter } : { type: listType, method: 'list' };
     const response = await this.requestRaw<any>(message, timeout);
     const raw = response?.data;
     const entries: any[] = Array.isArray(raw) ? raw : raw ? [raw] : [];

@@ -213,14 +213,15 @@ describe('WebSocketClient.requestList', () => {
     expect(connections.map(c => c.prefix)).toEqual(['L', 'I']);
   });
 
-  it('sends a roster filter in data, where JMRI reads it', async () => {
+  it('sends a filtered list as a get with the filter in data, because JMRI ignores filters on list', async () => {
     const pending = client.requestList('roster', { group: 'Steam' });
     const id = sent[0].id;
 
-    (client as any).handleMessage(JSON.stringify({ type: 'list', data: [], id }));
+    (client as any).handleMessage(JSON.stringify({ type: 'roster', data: [], id }));
 
     expect(await pending).toEqual([]);
-    expect(sent[0]).toMatchObject({ type: 'roster', method: 'list', data: { group: 'Steam' } });
+    expect(sent[0]).toMatchObject({ type: 'roster', data: { group: 'Steam' } });
+    expect(sent[0].method).toBeUndefined();
     expect(sent[0].params).toBeUndefined();
   });
 
