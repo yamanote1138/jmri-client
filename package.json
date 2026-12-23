@@ -89,5 +89,9 @@
   "files": [
     "dist",
     "docs"
-  ]
+  ],
+  "jmri": {
+    "minimumVersion": "5.19.0",
+    "schemaTag": "v5.19.2"
+  }
 }

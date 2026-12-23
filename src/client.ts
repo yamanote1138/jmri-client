@@ -14,6 +14,8 @@ import { SystemConnectionsManager } from './managers/system-connections-manager.
 import { JmriClientOptions, PartialClientOptions, mergeOptions } from './types/client-options.js';
 import { PowerState, RosterEntry, RosterGroup, TurnoutState, TurnoutData, LightState, LightData, SensorState, SettableSensorState, SensorData, SystemConnection } from './types/jmri-messages.js';
 import { ConnectionState } from './types/events.js';
+import type { HelloServer } from './generated/util/hello-server.js';
+import { checkCompatibility, CompatibilityResult, JmriCompatibilityError } from './core/compatibility.js';
 import { ThrottleAcquireOptions, ThrottleFunctionKey, ThrottleState } from './types/throttle.js';
 
 /**
@@ -30,6 +32,8 @@ export class JmriClient extends EventEmitter {
   private lightManager: LightManager;
   private sensorManager: SensorManager;
   private systemConnectionsManager: SystemConnectionsManager;
+  private serverInfo: HelloServer | undefined;
+  private compatibility: CompatibilityResult | undefined;
 
   /**
    * Create a new JMRI client
@@ -81,7 +85,7 @@ export class JmriClient extends EventEmitter {
     this.wsClient.on('error', (error: Error) => this.emit('error', error));
     this.wsClient.on('heartbeat:sent', () => this.emit('heartbeat:sent'));
     this.wsClient.on('heartbeat:timeout', () => this.emit('heartbeat:timeout'));
-    this.wsClient.on('hello', (data: any) => this.emit('hello', data));
+    this.wsClient.on('hello', (data: HelloServer) => this.handleHello(data));
 
     // Forward events from managers
     this.powerManager.on('power:changed', (state: PowerState) =>
@@ -118,6 +122,36 @@ export class JmriClient extends EventEmitter {
         this.emit('error', error);
       });
     }
+  }
+
+  /** Remember the greeting, judge the server's version, and tell listeners (on every connect and reconnect) */
+  private handleHello(data: HelloServer): void {
+    this.serverInfo = data;
+    this.emit('hello', data);
+
+    this.compatibility = checkCompatibility(data);
+    this.emit('compatibility', this.compatibility);
+
+    if (this.options.strictVersion && this.compatibility.status === 'below-minimum') {
+      this.emit('error', new JmriCompatibilityError(this.compatibility));
+      this.wsClient.disconnect().catch((error: Error) => this.emit('error', error));
+    }
+  }
+
+  /**
+   * What JMRI said about itself in its last `hello`: version, JSON protocol version,
+   * railroad name, node and active profile. Undefined until the first connect.
+   */
+  getServerInfo(): HelloServer | undefined {
+    return this.serverInfo;
+  }
+
+  /**
+   * How the connected JMRI's version compares with what this client supports.
+   * Undefined until the first connect.
+   */
+  getCompatibility(): CompatibilityResult | undefined {
+    return this.compatibility;
   }
 
   /**

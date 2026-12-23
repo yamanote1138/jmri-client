@@ -120,6 +120,13 @@ export interface JmriClientOptions {
   requestTimeout: number;
 
   /**
+   * Refuse a JMRI server older than the minimum release this client supports (default: false).
+   * When false the client only reports it, in the `compatibility` event; when true it also
+   * emits an `error` with a JmriCompatibilityError and disconnects.
+   */
+  strictVersion: boolean;
+
+  /**
    * Mock mode configuration (default: disabled)
    * Use mock responses instead of a real JMRI server
    */
@@ -149,6 +156,7 @@ export const DEFAULT_CLIENT_OPTIONS: JmriClientOptions = {
   },
   messageQueueSize: 100,
   requestTimeout: 10000,
+  strictVersion: false,
   mock: {
     enabled: false,
     responseDelay: 50
@@ -167,6 +175,7 @@ export type PartialClientOptions = Partial<{
   heartbeat: Partial<HeartbeatOptions>;
   messageQueueSize: number;
   requestTimeout: number;
+  strictVersion: boolean;
   mock: Partial<MockOptions>;
 }>;
 
@@ -186,6 +195,7 @@ export function mergeOptions(userOptions?: PartialClientOptions): JmriClientOpti
   if (userOptions.autoConnect !== undefined) options.autoConnect = userOptions.autoConnect;
   if (userOptions.messageQueueSize !== undefined) options.messageQueueSize = userOptions.messageQueueSize;
   if (userOptions.requestTimeout !== undefined) options.requestTimeout = userOptions.requestTimeout;
+  if (userOptions.strictVersion !== undefined) options.strictVersion = userOptions.strictVersion;
 
   if (userOptions.reconnection) {
     options.reconnection = { ...DEFAULT_CLIENT_OPTIONS.reconnection, ...userOptions.reconnection };

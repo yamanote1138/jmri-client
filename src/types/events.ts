@@ -4,6 +4,8 @@
 
 import { PowerState, TurnoutState, LightState, SensorState } from './jmri-messages.js';
 import type { ThrottleServer } from '../generated/throttle/throttle-server.js';
+import type { HelloServer } from '../generated/util/hello-server.js';
+import type { CompatibilityResult } from '../core/compatibility.js';
 
 /**
  * Connection states
@@ -26,6 +28,10 @@ export interface EventPayloads {
   'reconnected': void;
   'connectionStateChanged': ConnectionState;
   'error': Error;
+
+  // Server events
+  'hello': HelloServer; // JMRI's greeting, sent on every (re)connect
+  'compatibility': CompatibilityResult; // how the server's JMRI version compares with what this client supports
 
   // Power events
   'power:changed': PowerState;

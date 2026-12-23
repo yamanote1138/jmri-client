@@ -1,6 +1,7 @@
 import { JmriClient } from '../../src/client';
 import { PowerState, LightState, SensorState } from '../../src/types/jmri-messages';
 import { ConnectionState } from '../../src/types/events';
+import { JmriCompatibilityError } from '../../src/core/compatibility';
 
 // Mock WebSocket
 jest.mock('ws');
@@ -447,5 +448,86 @@ describe('JmriClient', () => {
         data: { forward: false }
       });
     });
+  });
+});
+
+describe('JmriClient version compatibility', () => {
+  const makeClient = (options: Record<string, unknown> = {}) =>
+    new JmriClient({ autoConnect: false, heartbeat: { enabled: false }, mock: { enabled: true, responseDelay: 0 }, ...options });
+  const hello = (JMRI: string) => ({ JMRI, json: '5.6.0', version: 'v5', heartbeat: 13500, railroad: 'R', node: 'n', activeProfile: null });
+
+  it('reports the server and a supported result after connecting in mock mode', async () => {
+    const client = makeClient();
+    const results: any[] = [];
+    client.on('compatibility', (r: any) => results.push(r));
+    expect(client.getServerInfo()).toBeUndefined();
+    expect(client.getCompatibility()).toBeUndefined();
+
+    await client.connect();
+
+    expect(client.getServerInfo()?.JMRI).toBe('5.19.2');
+    expect(client.getCompatibility()?.status).toBe('supported');
+    expect(results).toHaveLength(1);
+    await client.disconnect();
+  });
+
+  it('only warns by default when the server is below the minimum', async () => {
+    const client = makeClient();
+    const errors: Error[] = [];
+    client.on('error', (e: Error) => errors.push(e));
+    const results: any[] = [];
+    client.on('compatibility', (r: any) => results.push(r));
+    await client.connect();
+
+    (client as any).wsClient.emit('hello', hello('5.15.7'));
+
+    expect(results.at(-1)).toMatchObject({ status: 'below-minimum', serverVersion: '5.15.7' });
+    expect(client.getCompatibility()?.status).toBe('below-minimum');
+    expect(errors).toEqual([]);
+    expect(client.isConnected()).toBe(true);
+    await client.disconnect();
+  });
+
+  it('with strictVersion, errors and disconnects below the minimum', async () => {
+    const client = makeClient({ strictVersion: true });
+    const errors: Error[] = [];
+    client.on('error', (e: Error) => errors.push(e));
+    await client.connect();
+    expect(errors).toEqual([]);
+
+    (client as any).wsClient.emit('hello', hello('5.15.7'));
+    for (let i = 0; i < 50 && client.isConnected(); i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(JmriCompatibilityError);
+    expect((errors[0] as JmriCompatibilityError).result.status).toBe('below-minimum');
+    expect(client.isConnected()).toBe(false);
+  });
+
+  it('with strictVersion, still accepts a supported or newer server', async () => {
+    const client = makeClient({ strictVersion: true });
+    const errors: Error[] = [];
+    client.on('error', (e: Error) => errors.push(e));
+    await client.connect();
+
+    (client as any).wsClient.emit('hello', hello('5.20'));
+
+    expect(client.getCompatibility()?.status).toBe('newer-than-tested');
+    expect(errors).toEqual([]);
+    expect(client.isConnected()).toBe(true);
+    await client.disconnect();
+  });
+
+  it('checks again on a later hello, as after a reconnect to a different server', async () => {
+    const client = makeClient();
+    await client.connect();
+
+    (client as any).wsClient.emit('hello', hello('5.18'));
+    expect(client.getCompatibility()?.status).toBe('below-minimum');
+    (client as any).wsClient.emit('hello', hello('5.19.2+R4a5b5e49'));
+    expect(client.getCompatibility()?.status).toBe('supported');
+    await client.disconnect();
   });
 });
