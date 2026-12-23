@@ -1,3 +1,4 @@
+import { JmriError } from '../../../src/types/errors';
 import { LightManager } from '../../../src/managers/light-manager';
 import { TurnoutManager } from '../../../src/managers/turnout-manager';
 import { LightState, TurnoutState } from '../../../src/types/jmri-messages';
@@ -127,7 +128,7 @@ describe.each(cases)('$label shared behavior', (c) => {
       mockClient.request.mockResolvedValue(reply(c.systemName, c.stateA));
       await c.get(manager, c.systemName);
       mockClient.request.mockReset();
-      mockClient.request.mockRejectedValue(Object.assign(new Error('gone'), { code: 404 }));
+      mockClient.request.mockRejectedValue(new JmriError({ code: 404, message: 'gone' }));
       const errors = jest.fn();
       manager.on('error', errors);
 

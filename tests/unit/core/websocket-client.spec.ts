@@ -1,5 +1,6 @@
 import { WebSocketClient } from '../../../src/core/websocket-client';
 import { mergeOptions } from '../../../src/types/client-options';
+import { JmriError } from '../../../src/types/errors';
 
 describe('WebSocketClient response matching', () => {
   let client: WebSocketClient;
@@ -96,6 +97,25 @@ describe('WebSocketClient response matching', () => {
 
     await expect(pending).rejects.toThrow('Unable to access sensor IS999.');
     await pending.catch((e: any) => expect(e.code).toBe(404));
+  });
+
+  it('rejects with a JmriError that carries the 409 delete conflict and forceDelete token', async () => {
+    const message: any = { type: 'turnout', method: 'delete', data: { name: 'LT1' } };
+    const pending = client.request(message, 1000);
+
+    (client as any).handleMessage(JSON.stringify({
+      type: 'error',
+      data: { code: 409, message: 'In use.', forceDelete: 'tok123', conflict: ['Route R1'] },
+      id: message.id
+    }));
+
+    const error: any = await pending.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(JmriError);
+    expect(error).toBeInstanceOf(Error);
+    expect(error.name).toBe('JmriError');
+    expect(error.code).toBe(409);
+    expect(error.forceDelete).toBe('tok123');
+    expect(error.conflict).toEqual(['Route R1']);
   });
 
   it('matches an id-less throttle reply to a request that names the throttle as data.throttle', async () => {

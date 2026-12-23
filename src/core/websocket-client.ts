@@ -8,6 +8,7 @@ import { JmriClientOptions } from '../types/client-options.js';
 import { JmriMessage, AnyJmriMessage, GoodbyeMessage } from '../types/jmri-messages.js';
 import { ConnectionState } from '../types/events.js';
 import { MessageIdGenerator } from '../utils/message-id.js';
+import { JmriError } from '../types/errors.js';
 import { MessageQueue } from './message-queue.js';
 import { ConnectionStateManager } from './connection-state-manager.js';
 import { HeartbeatManager } from './heartbeat-manager.js';
@@ -402,12 +403,9 @@ export class WebSocketClient extends EventEmitter {
     this.emit('update', message);
   }
 
-  /** Turn a JMRI error message into an Error carrying JMRI's code */
-  private toJmriError(message: any): Error & { code?: number } {
-    const data = message?.data ?? {};
-    const error: Error & { code?: number } = new Error(data.message ?? `JMRI error ${data.code ?? 'unknown'}`);
-    error.code = data.code;
-    return error;
+  /** Turn a JMRI error message into a JmriError */
+  private toJmriError(message: any): JmriError {
+    return new JmriError(message?.data ?? {});
   }
 
   /**

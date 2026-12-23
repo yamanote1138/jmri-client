@@ -5,6 +5,7 @@
 
 export { JmriClient } from './client.js';
 export { WebSocketClient } from './core/websocket-client.js';
+export { JmriError } from './types/errors.js';
 
 // Export types
 export {

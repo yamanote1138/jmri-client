@@ -1,3 +1,4 @@
+import { JmriError } from '../../../src/types/errors';
 import { SensorManager } from '../../../src/managers/sensor-manager';
 import { WebSocketClient } from '../../../src/core/websocket-client';
 import { SensorState, SensorMessage } from '../../../src/types/jmri-messages';
@@ -374,7 +375,7 @@ describe('SensorManager', () => {
     it('should stop re-fetching a sensor JMRI says no longer exists', async () => {
       mockClient.request.mockResolvedValue({ type: 'sensor', data: { name: 'IS5', state: SensorState.INACTIVE } });
       await sensorManager.getSensor('IS5');
-      const gone = Object.assign(new Error('Unable to access sensor IS5.'), { code: 404 });
+      const gone = new JmriError({ code: 404, message: 'Unable to access sensor IS5.' });
       mockClient.request.mockReset();
       mockClient.request.mockRejectedValue(gone);
       sensorManager.on('error', () => {});

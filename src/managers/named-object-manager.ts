@@ -3,6 +3,7 @@
 import { EventEmitter } from 'eventemitter3';
 import { WebSocketClient } from '../core/websocket-client.js';
 import { JmriMessage } from '../types/jmri-messages.js';
+import { JmriError } from '../types/errors.js';
 
 /** Data every named object carries */
 export interface NamedObjectData<TState> {
@@ -87,7 +88,7 @@ export abstract class NamedObjectManager<TState, TData extends NamedObjectData<T
         const response = await this.client.request<any>({ type: this.type, data: { name } } as JmriMessage);
         this.updateState(name, response?.data?.state ?? this.unknownState);
       } catch (error) {
-        if ((error as any)?.code === 404) {
+        if (error instanceof JmriError && error.code === 404) {
           this.subscribed.delete(name);
           this.states.delete(name);
         }
