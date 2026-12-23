@@ -5,7 +5,7 @@ import { LightState, LightData } from '../types/jmri-messages.js';
 import { NamedObjectManager } from './named-object-manager.js';
 
 /** Manages JMRI light state */
-export class LightManager extends NamedObjectManager<LightState, LightData> {
+export class LightManager extends NamedObjectManager<'light', LightState> {
   constructor(client: WebSocketClient) {
     super(client, 'light', 'light:changed', LightState.UNKNOWN);
   }

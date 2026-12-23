@@ -5,7 +5,7 @@ import { TurnoutState, TurnoutData } from '../types/jmri-messages.js';
 import { NamedObjectManager } from './named-object-manager.js';
 
 /** Manages JMRI turnout (track switch) state */
-export class TurnoutManager extends NamedObjectManager<TurnoutState, TurnoutData> {
+export class TurnoutManager extends NamedObjectManager<'turnout', TurnoutState> {
   constructor(client: WebSocketClient) {
     super(client, 'turnout', 'turnout:changed', TurnoutState.UNKNOWN);
   }

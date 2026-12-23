@@ -3,7 +3,7 @@
  * Generates mock JMRI responses for testing and demo purposes
  */
 
-import { JmriMessage, PowerState, PowerMessage, HelloMessage, PongMessage, GoodbyeMessage, TurnoutState, TurnoutMessage, LightState, LightMessage, SensorState, SensorMessage } from '../types/jmri-messages.js';
+import { JmriMessage, PowerState, PowerMessage, HelloMessage, PongMessage, GoodbyeMessage, TurnoutState, LightState, SensorState } from '../types/jmri-messages.js';
 import { mockData } from './mock-data.js';
 
 export interface MockResponseManagerOptions {
@@ -244,7 +244,7 @@ export class MockResponseManager {
   /**
    * Get light response
    */
-  private getLightResponse(message: JmriMessage): LightMessage | any {
+  private getLightResponse(message: JmriMessage): JmriMessage {
     // List all lights
     if (message.method === 'list') {
       return {
@@ -271,7 +271,7 @@ export class MockResponseManager {
   /**
    * Get turnout response
    */
-  private getTurnoutResponse(message: JmriMessage): TurnoutMessage | any {
+  private getTurnoutResponse(message: JmriMessage): JmriMessage {
     // List all turnouts
     if (message.method === 'list') {
       return {
@@ -324,7 +324,7 @@ export class MockResponseManager {
   }
 
   /** Get sensor response (only ACTIVE/INACTIVE posts change state, like JMRI) */
-  private getSensorResponse(message: JmriMessage): SensorMessage | any {
+  private getSensorResponse(message: JmriMessage): JmriMessage {
     if (message.method === 'list') {
       return {
         type: 'sensor',

@@ -6,7 +6,19 @@
 
 import type { RosterEntryServer } from '../generated/roster/rosterEntry-server.js';
 import type { RosterGroupServer } from '../generated/roster/rosterGroup-server.js';
+import type { TurnoutServer } from '../generated/turnout/turnout-server.js';
+import type { LightServer } from '../generated/light/light-server.js';
+import type { SensorServer } from '../generated/sensor/sensor-server.js';
 import type { SystemConnectionServer } from '../generated/util/systemConnection-server.js';
+
+/** A turnout as JMRI reports it */
+export type TurnoutData = TurnoutServer;
+
+/** A light as JMRI reports it */
+export type LightData = LightServer;
+
+/** A sensor as JMRI reports it */
+export type SensorData = SensorServer;
 
 /** A locomotive roster entry */
 export type RosterEntry = RosterEntryServer;
@@ -109,25 +121,6 @@ export function turnoutStateToString(state: TurnoutState): string {
 }
 
 /**
- * Turnout data structure
- */
-export interface TurnoutData {
-  name: string;
-  userName?: string;
-  state?: TurnoutState;
-  inverted?: boolean;
-  feedback?: string;
-}
-
-/**
- * Turnout message
- */
-export interface TurnoutMessage extends JmriMessage {
-  type: 'turnout';
-  data?: TurnoutData;
-}
-
-/**
  * Light state values (from JMRI JSON protocol constants)
  * UNKNOWN = 0 (state cannot be determined)
  * ON = 2 (light is on)
@@ -158,25 +151,6 @@ export function lightStateToString(state: LightState): string {
   }
 }
 
-/**
- * Light data structure
- */
-export interface LightData {
-  name: string;
-  userName?: string;
-  comment?: string | null;
-  properties?: any[];
-  state?: LightState;
-}
-
-/**
- * Light message
- */
-export interface LightMessage extends JmriMessage {
-  type: 'light';
-  data?: LightData;
-}
-
 /** Sensor states (JMRI JSON protocol values) */
 export enum SensorState {
   UNKNOWN = 0,
@@ -201,22 +175,6 @@ export function sensorStateToString(state: SensorState): string {
     default:
       return 'UNKNOWN';
   }
-}
-
-/** Sensor data structure */
-export interface SensorData {
-  name: string;
-  userName?: string | null;
-  comment?: string | null;
-  properties?: any[];
-  inverted?: boolean;
-  state?: SensorState;
-}
-
-/** Sensor message */
-export interface SensorMessage extends JmriMessage {
-  type: 'sensor';
-  data?: SensorData;
 }
 
 /**

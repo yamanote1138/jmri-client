@@ -47,6 +47,7 @@ describe.each(cases)('$label shared behavior', (c) => {
   beforeEach(() => {
     mockClient = new EventEmitter();
     mockClient.request = jest.fn();
+    mockClient.requestList = jest.fn().mockResolvedValue([{ name: 'X3', state: c.stateA }]);
     manager = c.create(mockClient);
   });
 
@@ -94,10 +95,7 @@ describe.each(cases)('$label shared behavior', (c) => {
 
   describe('after reconnecting', () => {
     it('fetches objects that were fetched or set, but not ones only listed', async () => {
-      mockClient.request.mockImplementation(async (m: any) =>
-        m.method === 'list'
-          ? { type: c.type, data: [reply('X3', c.stateA)] }
-          : reply(m.data.name, m.data.state ?? c.stateA));
+      mockClient.request.mockImplementation(async (m: any) => reply(m.data.name, m.data.state ?? c.stateA));
       await c.get(manager, 'X1');
       await c.set(manager, 'X2', c.stateB);
       await c.list(manager);

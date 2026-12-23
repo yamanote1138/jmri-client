@@ -33,9 +33,6 @@ export {
   SensorData,
   JmriMessage,
   PowerMessage,
-  TurnoutMessage,
-  LightMessage,
-  SensorMessage,
 
   // Event types
   ConnectionState,

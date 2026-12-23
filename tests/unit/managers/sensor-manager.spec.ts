@@ -1,6 +1,6 @@
 import { JmriError } from '../../../src/types/errors';
 import { SensorManager } from '../../../src/managers/sensor-manager';
-import { SensorState, SensorMessage } from '../../../src/types/jmri-messages';
+import { SensorState } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
 jest.mock('../../../src/core/websocket-client');
@@ -12,12 +12,13 @@ describe('SensorManager', () => {
   beforeEach(() => {
     mockClient = new EventEmitter() as any;
     mockClient.request = jest.fn();
+    mockClient.requestList = jest.fn();
     sensorManager = new SensorManager(mockClient as any);
   });
 
   describe('getSensor', () => {
     it('should request and return the current state', async () => {
-      const response: SensorMessage = {
+      const response: any = {
         type: 'sensor',
         data: { name: 'IS1', state: SensorState.ACTIVE }
       };
@@ -208,24 +209,17 @@ describe('SensorManager', () => {
   });
 
   describe('listSensors', () => {
-    const listResponse = {
-      type: 'sensor',
-      data: [
-        { type: 'sensor', data: { name: 'IS1', userName: 'Block 1', comment: null, inverted: false, state: SensorState.INACTIVE } },
-        { type: 'sensor', data: { name: 'IS2', userName: 'Block 2', comment: null, inverted: true, state: SensorState.ACTIVE } }
-      ],
-      id: 1
-    };
+    const listEntries = [
+        { name: 'IS1', userName: 'Block 1', comment: null, inverted: false, state: SensorState.INACTIVE },
+        { name: 'IS2', userName: 'Block 2', comment: null, inverted: true, state: SensorState.ACTIVE }
+      ];
 
     it('should request a list of all sensors', async () => {
-      mockClient.request.mockResolvedValue(listResponse);
+      mockClient.requestList.mockResolvedValue(listEntries);
 
       const sensors = await sensorManager.listSensors();
 
-      expect(mockClient.request).toHaveBeenCalledWith({
-        type: 'sensor',
-        method: 'list'
-      });
+      expect(mockClient.requestList).toHaveBeenCalledWith('sensor');
       expect(sensors).toHaveLength(2);
       expect(sensors[0].name).toBe('IS1');
       expect(sensors[1].name).toBe('IS2');
@@ -233,7 +227,7 @@ describe('SensorManager', () => {
     });
 
     it('should cache states from the list response', async () => {
-      mockClient.request.mockResolvedValue(listResponse);
+      mockClient.requestList.mockResolvedValue(listEntries);
 
       await sensorManager.listSensors();
 
@@ -241,13 +235,6 @@ describe('SensorManager', () => {
       expect(sensorManager.getSensorState('IS2')).toBe(SensorState.ACTIVE);
     });
 
-    it('should return empty array for non-array response', async () => {
-      mockClient.request.mockResolvedValue({ type: 'sensor', data: {} });
-
-      const sensors = await sensorManager.listSensors();
-
-      expect(sensors).toEqual([]);
-    });
   });
 
   describe('getSensorState', () => {
@@ -404,10 +391,7 @@ describe('SensorManager', () => {
     });
 
     it('should not subscribe to sensors that were only listed', async () => {
-      mockClient.request.mockResolvedValue({
-        type: 'sensor',
-        data: [{ type: 'sensor', data: { name: 'IS1', state: SensorState.INACTIVE } }]
-      });
+      mockClient.requestList.mockResolvedValue([{ name: 'IS1', state: SensorState.INACTIVE }]);
       await sensorManager.listSensors();
       mockClient.request.mockClear();
 

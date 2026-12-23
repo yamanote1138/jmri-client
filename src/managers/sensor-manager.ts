@@ -5,7 +5,7 @@ import { SensorState, SettableSensorState, SensorData } from '../types/jmri-mess
 import { NamedObjectManager } from './named-object-manager.js';
 
 /** Manages JMRI sensor state */
-export class SensorManager extends NamedObjectManager<SensorState, SensorData> {
+export class SensorManager extends NamedObjectManager<'sensor', SensorState> {
   constructor(client: WebSocketClient) {
     super(client, 'sensor', 'sensor:changed', SensorState.UNKNOWN);
   }
