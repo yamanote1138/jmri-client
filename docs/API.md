@@ -243,7 +243,10 @@ await client.setSensor('IS1', SensorState.ACTIVE);
 await client.setSensorActive('IS1');    // Convenience method
 await client.setSensorInactive('IS1');  // Convenience method
 
-// List all sensors (does not subscribe; call getSensor for the ones you want to watch)
+// List all sensors (does not subscribe). To follow every sensor, use watchSensors() instead:
+const sensors = await client.watchSensors();   // list + subscribe; then 'sensor:changed' fires for each change
+
+// Or just list them (does not subscribe; call getSensor for the ones you want to watch)
 const sensors: SensorData[] = await client.listSensors();
 for (const sensor of sensors) {
   console.log(`${sensor.userName ?? sensor.name}: ${sensorStateToString(sensor.state ?? SensorState.UNKNOWN)}`);
@@ -265,7 +268,7 @@ Setting is mostly useful for internal sensors (`IS...`); JMRI may refuse to set 
 
 These three work the same way:
 
-- **Watching changes:** `getTurnout`, `getLight`, `getSensor` and the `set...` methods tell JMRI to send you that object's changes. `list...` doesn't.
+- **Watching changes:** `getTurnout`, `getLight`, `getSensor` and the `set...` methods tell JMRI to send you that object's changes. `list...` doesn't: JMRI re-sends a list only when objects are added or removed, never for state changes. To follow everything, call `watchTurnouts()`, `watchLights()` or `watchSensors()`. Each lists the objects and subscribes to all of them, and returns the list with current states. Call it again to pick up objects added later.
 - **Reconnects:** after a reconnect, everything you've fetched or set is fetched again, so changes keep coming. Anything that changed while you were disconnected fires its change event. If JMRI says an object no longer exists, it's dropped and the client emits `error`.
 - **Names:** you can pass a system name (`LT1`) or a user name (`Main Diverge`), but the cache and change events always use the system name JMRI replies with. So check `getTurnoutState('LT1')`, not `getTurnoutState('Main Diverge')`. JMRI itself recommends system names.
 - **After a set:** the cache and change event use the state JMRI reports back, which may not be the one you asked for. For example, a turnout with feedback may report `INCONSISTENT` while it's still moving.

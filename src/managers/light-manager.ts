@@ -30,6 +30,15 @@ export class LightManager extends NamedObjectManager<'light', LightState> {
     return this.setLight(name, LightState.OFF);
   }
 
+  /**
+   * List all lights known to JMRI and watch every one: JMRI then sends their changes, and they
+   * are fetched again after a reconnect. Call it again to pick up lights added later.
+   * Unlike `listLights`, this subscribes.
+   */
+  async watchLights(): Promise<LightData[]> {
+    return this.watchAll();
+  }
+
   /** List all lights known to JMRI (does not subscribe to their changes) */
   async listLights(): Promise<LightData[]> {
     return this.listAll();

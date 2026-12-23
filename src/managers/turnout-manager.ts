@@ -30,6 +30,15 @@ export class TurnoutManager extends NamedObjectManager<'turnout', TurnoutState> 
     return this.setTurnout(name, TurnoutState.CLOSED);
   }
 
+  /**
+   * List all turnouts known to JMRI and watch every one: JMRI then sends their changes, and they
+   * are fetched again after a reconnect. Call it again to pick up turnouts added later.
+   * Unlike `listTurnouts`, this subscribes.
+   */
+  async watchTurnouts(): Promise<TurnoutData[]> {
+    return this.watchAll();
+  }
+
   /** List all turnouts known to JMRI (does not subscribe to their changes) */
   async listTurnouts(): Promise<TurnoutData[]> {
     return this.listAll();

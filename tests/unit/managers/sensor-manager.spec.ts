@@ -237,6 +237,89 @@ describe('SensorManager', () => {
 
   });
 
+  describe('watchSensors', () => {
+    const sensorEntry = (name: string, state: number) => ({ name, userName: null, state, inverted: false, comment: null });
+
+    it('lists the sensors, then subscribes to each by system name', async () => {
+      mockClient.requestList.mockResolvedValue([sensorEntry('IS1', SensorState.INACTIVE), sensorEntry('MS1;2', SensorState.ACTIVE)]);
+      mockClient.request.mockImplementation(async (m: any) => ({ type: 'sensor', data: { name: m.data.name, state: m.data.name === 'IS1' ? SensorState.INACTIVE : SensorState.ACTIVE } }));
+
+      const sensors = await sensorManager.watchSensors();
+
+      expect(sensors.map(s => s.name)).toEqual(['IS1', 'MS1;2']);
+      expect(mockClient.request).toHaveBeenCalledWith({ type: 'sensor', data: { name: 'IS1' } });
+      expect(mockClient.request).toHaveBeenCalledWith({ type: 'sensor', data: { name: 'MS1;2' } });
+    });
+
+    it('does not announce a change when the subscription agrees with the list', async () => {
+      mockClient.requestList.mockResolvedValue([sensorEntry('IS1', SensorState.ACTIVE)]);
+      mockClient.request.mockResolvedValue({ type: 'sensor', data: { name: 'IS1', state: SensorState.ACTIVE } });
+      const spy = jest.fn();
+      sensorManager.on('sensor:changed', spy);
+
+      await sensorManager.watchSensors();
+
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('announces a change that happened between the list and the subscription, and returns the latest state', async () => {
+      mockClient.requestList.mockResolvedValue([sensorEntry('IS1', SensorState.INACTIVE)]);
+      mockClient.request.mockResolvedValue({ type: 'sensor', data: { name: 'IS1', state: SensorState.ACTIVE } });
+      const spy = jest.fn();
+      sensorManager.on('sensor:changed', spy);
+
+      const sensors = await sensorManager.watchSensors();
+
+      expect(spy).toHaveBeenCalledWith('IS1', SensorState.ACTIVE);
+      expect(sensors[0].state).toBe(SensorState.ACTIVE);
+    });
+
+    it('delivers later changes, and fetches the sensors again after a reconnect', async () => {
+      mockClient.requestList.mockResolvedValue([sensorEntry('IS1', SensorState.INACTIVE)]);
+      mockClient.request.mockResolvedValue({ type: 'sensor', data: { name: 'IS1', state: SensorState.INACTIVE } });
+      await sensorManager.watchSensors();
+
+      const spy = jest.fn();
+      sensorManager.on('sensor:changed', spy);
+      mockClient.emit('update', { type: 'sensor', data: { name: 'IS1', state: SensorState.ACTIVE } });
+      expect(spy).toHaveBeenCalledWith('IS1', SensorState.ACTIVE);
+
+      mockClient.request.mockClear();
+      mockClient.emit('reconnected');
+      await new Promise(r => setImmediate(r));
+      expect(mockClient.request).toHaveBeenCalledWith({ type: 'sensor', data: { name: 'IS1' } });
+    });
+
+    it('subscribes only to sensors it does not watch yet when called again', async () => {
+      mockClient.requestList.mockResolvedValue([sensorEntry('IS1', SensorState.INACTIVE)]);
+      mockClient.request.mockResolvedValue({ type: 'sensor', data: { name: 'IS1', state: SensorState.INACTIVE } });
+      await sensorManager.watchSensors();
+      mockClient.request.mockClear();
+
+      mockClient.requestList.mockResolvedValue([sensorEntry('IS1', SensorState.INACTIVE), sensorEntry('IS2', SensorState.INACTIVE)]);
+      mockClient.request.mockResolvedValue({ type: 'sensor', data: { name: 'IS2', state: SensorState.INACTIVE } });
+      await sensorManager.watchSensors();
+
+      expect(mockClient.request).toHaveBeenCalledTimes(1);
+      expect(mockClient.request).toHaveBeenCalledWith({ type: 'sensor', data: { name: 'IS2' } });
+    });
+
+    it('skips a sensor that vanished, and reports other failures as errors', async () => {
+      mockClient.requestList.mockResolvedValue([sensorEntry('IS1', 4), sensorEntry('IS2', 4), sensorEntry('IS3', 4)]);
+      mockClient.request.mockImplementation(async (m: any) => {
+        if (m.data.name === 'IS1') throw new JmriError({ code: 404, message: 'gone' });
+        if (m.data.name === 'IS2') throw new JmriError({ code: 500, message: 'broken' });
+        return { type: 'sensor', data: { name: 'IS3', state: 4 } };
+      });
+      const errors: Error[] = [];
+      sensorManager.on('error', (e: Error) => errors.push(e));
+
+      await sensorManager.watchSensors();
+
+      expect(errors.map(e => e.message)).toEqual(['broken']);
+    });
+  });
+
   describe('getSensorState', () => {
     it('should return undefined for unknown sensors', () => {
       expect(sensorManager.getSensorState('NOPE')).toBeUndefined();

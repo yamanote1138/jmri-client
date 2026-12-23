@@ -33,6 +33,15 @@ export class SensorManager extends NamedObjectManager<'sensor', SensorState> {
     return this.setSensor(name, SensorState.INACTIVE);
   }
 
+  /**
+   * List all sensors known to JMRI and watch every one: JMRI then sends their changes, and they
+   * are fetched again after a reconnect. Call it again to pick up sensors added later.
+   * Unlike `listSensors`, this subscribes.
+   */
+  async watchSensors(): Promise<SensorData[]> {
+    return this.watchAll();
+  }
+
   /** List all sensors known to JMRI (does not subscribe to their changes) */
   async listSensors(): Promise<SensorData[]> {
     return this.listAll();

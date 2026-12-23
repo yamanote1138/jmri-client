@@ -343,6 +343,15 @@ export class JmriClient extends EventEmitter<EventArgs> {
   }
 
   /**
+   * List all turnouts and watch them all: JMRI sends each one's changes (`turnout:changed`),
+   * including changes made by other programs and by hardware. `listTurnouts` alone does not
+   * subscribe. Call again to pick up turnouts added later.
+   */
+  async watchTurnouts(): Promise<TurnoutData[]> {
+    return this.turnoutManager.watchTurnouts();
+  }
+
+  /**
    * Get cached turnout state without a network request
    */
   getTurnoutState(name: string): TurnoutState | undefined {
@@ -396,6 +405,15 @@ export class JmriClient extends EventEmitter<EventArgs> {
   }
 
   /**
+   * List all lights and watch them all: JMRI sends each one's changes (`light:changed`),
+   * including changes made by other programs and by hardware. `listLights` alone does not
+   * subscribe. Call again to pick up lights added later.
+   */
+  async watchLights(): Promise<LightData[]> {
+    return this.lightManager.watchLights();
+  }
+
+  /**
    * Get cached light state without a network request
    */
   getLightState(name: string): LightState | undefined {
@@ -436,6 +454,15 @@ export class JmriClient extends EventEmitter<EventArgs> {
   /** List all sensors known to JMRI */
   async listSensors(): Promise<SensorData[]> {
     return this.sensorManager.listSensors();
+  }
+
+  /**
+   * List all sensors and watch them all: JMRI sends each one's changes (`sensor:changed`),
+   * including changes made by other programs and by hardware. `listSensors` alone does not
+   * subscribe. Call again to pick up sensors added later.
+   */
+  async watchSensors(): Promise<SensorData[]> {
+    return this.sensorManager.watchSensors();
   }
 
   /** Get cached sensor state without a network request */

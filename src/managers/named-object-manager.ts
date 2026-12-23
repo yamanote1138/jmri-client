@@ -74,6 +74,30 @@ export abstract class NamedObjectManager<K extends NamedObjectType, TState exten
     return entries;
   }
 
+  /**
+   * List every object of this type and subscribe to each one's changes.
+   * JMRI sends state changes only for objects the client has asked for by name, and a list
+   * does not count. Objects added after this call are not watched until it is called again.
+   * An object that disappears between the list and its subscription is skipped.
+   */
+  protected async watchAll(): Promise<ServerMessageData[K][]> {
+    const entries = await this.listAll();
+
+    const results = await Promise.allSettled(
+      entries.map(entry => (entry.name && !this.subscribed.has(entry.name) ? this.fetchState(entry.name) : undefined))
+    );
+    for (const result of results) {
+      if (result.status === 'rejected' && !(result.reason instanceof JmriError && result.reason.code === 404)) {
+        this.emit('error', result.reason);
+      }
+    }
+
+    // The list shows the state at the time of the list; the cache has the latest
+    return entries.map(entry =>
+      entry.name && this.states.has(entry.name) ? { ...entry, state: this.states.get(entry.name) } : entry
+    ) as ServerMessageData[K][];
+  }
+
   /** Cached state without a network request */
   protected cachedState(name: string): TState | undefined {
     return this.states.get(name);
