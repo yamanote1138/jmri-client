@@ -1,23 +1,23 @@
 import { LightManager } from '../../../src/managers/light-manager';
-import { WebSocketClient } from '../../../src/core/websocket-client';
-import { LightState, LightMessage } from '../../../src/types/jmri-messages';
+import { LightState } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
 jest.mock('../../../src/core/websocket-client');
 
 describe('LightManager', () => {
   let lightManager: LightManager;
-  let mockClient: jest.Mocked<WebSocketClient>;
+  let mockClient: any;
 
   beforeEach(() => {
     mockClient = new EventEmitter() as any;
     mockClient.request = jest.fn();
+    mockClient.requestList = jest.fn();
     lightManager = new LightManager(mockClient as any);
   });
 
   describe('getLight', () => {
     it('should request and return the current state', async () => {
-      const response: LightMessage = {
+      const response: any = {
         type: 'light',
         data: { name: 'IL1', state: LightState.ON }
       };
@@ -130,35 +130,24 @@ describe('LightManager', () => {
 
   describe('listLights', () => {
     it('should request a list of all lights', async () => {
-      mockClient.request.mockResolvedValue({
-        type: 'light',
-        data: [
-          { type: 'light', data: { name: 'IL1', state: LightState.OFF } },
-          { type: 'light', data: { name: 'IL2', state: LightState.ON } }
-        ],
-        id: 1
-      });
+      mockClient.requestList.mockResolvedValue([
+          { name: 'IL1', state: LightState.OFF },
+          { name: 'IL2', state: LightState.ON }
+        ]);
 
       const lights = await lightManager.listLights();
 
-      expect(mockClient.request).toHaveBeenCalledWith({
-        type: 'light',
-        method: 'list'
-      });
+      expect(mockClient.requestList).toHaveBeenCalledWith('light');
       expect(lights).toHaveLength(2);
       expect(lights[0].name).toBe('IL1');
       expect(lights[1].name).toBe('IL2');
     });
 
     it('should cache states from the list response', async () => {
-      mockClient.request.mockResolvedValue({
-        type: 'light',
-        data: [
-          { type: 'light', data: { name: 'IL1', state: LightState.OFF } },
-          { type: 'light', data: { name: 'IL2', state: LightState.ON } }
-        ],
-        id: 1
-      });
+      mockClient.requestList.mockResolvedValue([
+          { name: 'IL1', state: LightState.OFF },
+          { name: 'IL2', state: LightState.ON }
+        ]);
 
       await lightManager.listLights();
 
@@ -166,13 +155,6 @@ describe('LightManager', () => {
       expect(lightManager.getLightState('IL2')).toBe(LightState.ON);
     });
 
-    it('should return empty array for non-array response', async () => {
-      mockClient.request.mockResolvedValue({ type: 'light', data: {} });
-
-      const lights = await lightManager.listLights();
-
-      expect(lights).toEqual([]);
-    });
   });
 
   describe('getLightState', () => {

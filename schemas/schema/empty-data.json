@@ -1,0 +1,9 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/schema/empty-data.json",
+    "title": "jmri-json-empty-data",
+    "type": "object",
+    "description": "Schema data object in when data is empty",
+    "properties": {},
+    "additionalProperties": false
+}

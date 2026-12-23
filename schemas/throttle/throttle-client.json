@@ -1,0 +1,76 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/throttle/throttle-client.json",
+    "title": "jmri-json-throttle-client-message",
+    "type": "object",
+    "description": "Data portion of message from client to JMRI for type \"throttle\"",
+    "properties": {
+        "address": {
+            "type": "integer",
+            "description": "DCC Address of the throttle"
+        },
+        "prefix": {
+            "type": "string",
+            "description": "System prefix of the connection to use for this throttle (e.g. \"L\" for LocoNet); when absent the default ThrottleManager is used"
+        },
+        "isLongAddress": {
+            "type": "boolean",
+            "description": "true if address must be long; false otherwise"
+        },
+        "rosterEntry": {
+            "type": "string",
+            "description": "ID of RosterEntry for the throttle"
+        },
+        "speed": {
+            "type": "number",
+            "description": "Throttle speed"
+        },
+        "forward": {
+            "type": "boolean",
+            "description": "true if forward; false otherwise"
+        },
+        "speedSteps": {
+            "type": "integer",
+            "description": "Number of steps between idle and full throttle"
+        },
+        "clients": {
+            "type": "integer",
+            "description": "Number of clients attempting to control the throttle"
+        },
+        "name": {
+            "type": "string",
+            "description": "The identity of this throttle used for communications between JMRI server and client"
+        },
+        "throttle": {
+            "type": "string",
+            "description": "The identity of this throttle used for communications between JMRI server and client; deprecated in favor of \"name\""
+        },
+        "status": {
+            "type": "null",
+            "description": "Cause the JMRI server responds with the complete status of the throttle"
+        },
+        "release": {
+            "type": "null",
+            "description": "Cause the JMRI server to release the throttle"
+        }
+    },
+    "patternProperties": {
+        "^F([0-9]|[1-7][0-9]|8[0-4])$": {
+            "type": "boolean",
+            "description": "true if function on; false otherwise; the highest function available depends on the throttle's connection (F28 for most, F68 for LocoNet and DCC-EX, F84 for TMCC)"
+        }
+    },
+    "additionalProperties": false,
+    "oneOf": [
+        {
+            "required": [
+                "name"
+            ]
+        },
+        {
+            "required": [
+                "throttle"
+            ]
+        }
+    ]
+}

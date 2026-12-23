@@ -1,13 +1,11 @@
 import { ThrottleManager } from '../../../src/managers/throttle-manager';
-import { WebSocketClient } from '../../../src/core/websocket-client';
-import { ThrottleMessage } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
 jest.mock('../../../src/core/websocket-client');
 
 describe('ThrottleManager', () => {
   let throttleManager: ThrottleManager;
-  let mockClient: jest.Mocked<WebSocketClient>;
+  let mockClient: any;
 
   beforeEach(() => {
     mockClient = new EventEmitter() as any;
@@ -16,9 +14,11 @@ describe('ThrottleManager', () => {
     throttleManager = new ThrottleManager(mockClient as any);
   });
 
+  const echo = (data: object) => mockClient.emit('update', { type: 'throttle', data: { throttle: 'CSX754', ...data } });
+
   describe('acquireThrottle', () => {
     it('should acquire throttle and return ID', async () => {
-      const response: ThrottleMessage = {
+      const response: any = {
         type: 'throttle',
         data: {
           throttle: 'CSX754',
@@ -82,6 +82,82 @@ describe('ThrottleManager', () => {
       // Should get a generated ID that includes the address
       expect(throttleId).toContain('754');
       expect(throttleId).toContain('jmri-client');
+    });
+  });
+
+  describe('acquireThrottle state from the reply', () => {
+    it('starts from the speed, direction and functions JMRI reports', async () => {
+      mockClient.request.mockResolvedValue({
+        type: 'throttle',
+        data: { throttle: 'CSX754', address: 754, speed: 0.4, forward: false, F0: true, F1: false, F5: true }
+      });
+
+      const id = await throttleManager.acquireThrottle({ address: 754 });
+      const state = throttleManager.getThrottleState(id)!;
+
+      expect(state.speed).toBe(0.4);
+      expect(state.forward).toBe(false);
+      expect(state.functions.get('F0')).toBe(true);
+      expect(state.functions.get('F1')).toBe(false);
+      expect(state.functions.get('F5')).toBe(true);
+    });
+
+    it('returns the existing throttle when the address is already acquired', async () => {
+      mockClient.request.mockResolvedValue({ type: 'throttle', data: { throttle: 'CSX754', address: 754 } });
+
+      const first = await throttleManager.acquireThrottle({ address: 754 });
+      const second = await throttleManager.acquireThrottle({ address: 754 });
+
+      expect(second).toBe(first);
+      expect(mockClient.request).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets two simultaneous requests for one locomotive share a single acquisition', async () => {
+      let answer!: (v: any) => void;
+      mockClient.request.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+
+      const first = throttleManager.acquireThrottle({ address: 3 });
+      const second = throttleManager.acquireThrottle({ address: 3 });
+      answer({ type: 'throttle', data: { throttle: 'T3', address: 3 } });
+
+      expect(await first).toBe('T3');
+      expect(await second).toBe('T3');
+      expect(mockClient.request).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not take a throttle on a named connection for a request for the default connection', async () => {
+      mockClient.request
+        .mockResolvedValueOnce({ type: 'throttle', data: { throttle: 'ON-L', address: 3, prefix: 'L' } })
+        .mockResolvedValueOnce({ type: 'throttle', data: { throttle: 'ON-DEFAULT', address: 3, prefix: 'D' } });
+
+      await throttleManager.acquireThrottle({ address: 3, prefix: 'L' });
+      const other = await throttleManager.acquireThrottle({ address: 3 });
+
+      expect(other).toBe('ON-DEFAULT');
+      expect(mockClient.request).toHaveBeenCalledTimes(2);
+    });
+
+    it('acquires again after a release', async () => {
+      mockClient.request.mockResolvedValue({ type: 'throttle', data: { throttle: 'T3', address: 3 } });
+      const id = await throttleManager.acquireThrottle({ address: 3 });
+      await throttleManager.releaseThrottle(id);
+      await throttleManager.acquireThrottle({ address: 3 });
+
+      expect(mockClient.request).toHaveBeenCalledTimes(3); // acquire, release, acquire
+    });
+
+    it('treats the same address on another connection as a different throttle', async () => {
+      mockClient.request
+        .mockResolvedValueOnce({ type: 'throttle', data: { throttle: 'A', address: 3, prefix: 'D' } })
+        .mockResolvedValueOnce({ type: 'throttle', data: { throttle: 'B', address: 3, prefix: 'L' } });
+
+      await throttleManager.acquireThrottle({ address: 3, prefix: 'D' });
+      await throttleManager.acquireThrottle({ address: 3, prefix: 'L' });
+
+      expect(throttleManager.getThrottleByAddress(3, 'D')?.id).toBe('A');
+      expect(throttleManager.getThrottleByAddress(3, 'L')?.id).toBe('B');
+      expect(throttleManager.getThrottleByAddress(3)?.id).toBe('A');
+      expect(throttleManager.getThrottleByAddress(99)).toBeUndefined();
     });
   });
 
@@ -156,21 +232,17 @@ describe('ThrottleManager', () => {
       });
     });
 
-    it('should update throttle state', async () => {
+    it('should leave state alone until JMRI confirms the change', async () => {
+      const updates: any[] = [];
+      throttleManager.on('throttle:updated', (...args) => updates.push(args));
+
       await throttleManager.setSpeed('CSX754', 0.75);
+      expect(throttleManager.getThrottleState('CSX754')?.speed).toBe(0);
+      expect(updates).toEqual([]);
 
-      const state = throttleManager.getThrottleState('CSX754');
-      expect(state?.speed).toBe(0.75);
-    });
-
-    it('should emit throttle:updated event', (done) => {
-      throttleManager.on('throttle:updated', (id, data) => {
-        expect(id).toBe('CSX754');
-        expect(data.speed).toBe(0.5);
-        done();
-      });
-
-      throttleManager.setSpeed('CSX754', 0.5);
+      echo({ speed: 0.7142857 });
+      expect(throttleManager.getThrottleState('CSX754')?.speed).toBe(0.7142857);
+      expect(updates).toEqual([['CSX754', expect.objectContaining({ speed: 0.7142857 })]]);
     });
 
     it('should throw error for invalid speed', async () => {
@@ -186,7 +258,7 @@ describe('ThrottleManager', () => {
     it('should throw error for non-existent throttle', async () => {
       await expect(
         throttleManager.setSpeed('NonExistent', 0.5)
-      ).rejects.toThrow('Throttle not found');
+      ).rejects.toMatchObject({ name: 'JmriClientError', code: 'THROTTLE_NOT_FOUND' });
     });
   });
 
@@ -211,21 +283,12 @@ describe('ThrottleManager', () => {
       });
     });
 
-    it('should set throttle direction reverse', async () => {
+    it('should take the new direction from JMRI\'s confirmation', async () => {
       await throttleManager.setDirection('CSX754', false);
+      expect(throttleManager.getThrottleState('CSX754')?.forward).toBe(true);
 
-      const state = throttleManager.getThrottleState('CSX754');
-      expect(state?.forward).toBe(false);
-    });
-
-    it('should emit throttle:updated event', (done) => {
-      throttleManager.on('throttle:updated', (id, data) => {
-        expect(id).toBe('CSX754');
-        expect(data.forward).toBe(false);
-        done();
-      });
-
-      throttleManager.setDirection('CSX754', false);
+      echo({ forward: false });
+      expect(throttleManager.getThrottleState('CSX754')?.forward).toBe(false);
     });
 
     it('should throw error for non-existent throttle', async () => {
@@ -256,64 +319,37 @@ describe('ThrottleManager', () => {
       });
     });
 
-    it('should update throttle state', async () => {
+    it('should take function states from JMRI\'s confirmation', async () => {
       await throttleManager.setFunction('CSX754', 'F2', true);
+      expect(throttleManager.getThrottleState('CSX754')?.functions.get('F2')).toBeUndefined();
 
-      const state = throttleManager.getThrottleState('CSX754');
-      expect(state?.functions.get('F2')).toBe(true);
+      echo({ F2: true });
+      expect(throttleManager.getThrottleState('CSX754')?.functions.get('F2')).toBe(true);
     });
 
-    it('should emit throttle:updated event', (done) => {
-      throttleManager.on('throttle:updated', (id, data) => {
-        expect(id).toBe('CSX754');
-        expect(data.F0).toBe(true);
-        done();
-      });
-
-      throttleManager.setFunction('CSX754', 'F0', true);
-    });
-
-    it('should support all function keys F0-F28', async () => {
+    it('should send function keys F0 and F28', async () => {
       await throttleManager.setFunction('CSX754', 'F0', true);
       await throttleManager.setFunction('CSX754', 'F28', true);
 
-      const state = throttleManager.getThrottleState('CSX754');
-      expect(state?.functions.get('F0')).toBe(true);
-      expect(state?.functions.get('F28')).toBe(true);
+      expect(mockClient.send).toHaveBeenCalledWith({ type: 'throttle', data: { throttle: 'CSX754', F28: true } });
     });
 
     it('should throw error for invalid function key', async () => {
       await expect(
-        throttleManager.setFunction('CSX754', 'F69' as any, true)
+        throttleManager.setFunction('CSX754', 'F85' as any, true)
       ).rejects.toThrow('Invalid function key');
+    });
+
+    it('should accept function keys up to F84 (the schema maximum, used by TMCC)', async () => {
+      await throttleManager.setFunction('CSX754', 'F84', true);
+
+      expect(mockClient.send).toHaveBeenCalledWith({ type: 'throttle', data: { throttle: 'CSX754', F84: true } });
     });
 
     it('should throw error for non-existent throttle', async () => {
       await expect(
         throttleManager.setFunction('NonExistent', 'F0', true)
       ).rejects.toThrow('Throttle not found');
-    });
-  });
-
-  describe('emergencyStop', () => {
-    beforeEach(async () => {
-      mockClient.request.mockResolvedValue({
-        type: 'throttle',
-        data: { throttle: 'CSX754', address: 754 }
-      });
-      await throttleManager.acquireThrottle({ address: 754 });
-    });
-
-    it('should set speed to 0', async () => {
-      await throttleManager.emergencyStop('CSX754');
-
-      expect(mockClient.send).toHaveBeenCalledWith({
-        type: 'throttle',
-        data: {
-          throttle: 'CSX754',
-          speed: 0
-        }
-      });
     });
   });
 
@@ -331,6 +367,61 @@ describe('ThrottleManager', () => {
 
       const state = throttleManager.getThrottleState('CSX754');
       expect(state?.speed).toBe(0);
+    });
+  });
+
+  describe('releaseThrottle with brakeMs', () => {
+    beforeEach(async () => {
+      mockClient.request.mockResolvedValue({
+        type: 'throttle',
+        data: { throttle: 'CSX754', address: 754, speed: 0.8 }
+      });
+      await throttleManager.acquireThrottle({ address: 754 });
+    });
+
+    const speedsSent = () =>
+      mockClient.send.mock.calls.map((c: any[]) => c[0].data.speed).filter((v: any) => v !== undefined);
+
+    it('steps the speed down in a straight line to zero, then releases', async () => {
+      await throttleManager.releaseThrottle('CSX754', { brakeMs: 40, brakeStepMs: 10 });
+
+      const speeds = speedsSent();
+      expect(speeds[speeds.length - 1]).toBe(0);
+      expect(speeds.length).toBe(4);
+      expect(speeds[0]).toBeCloseTo(0.6);
+      expect(speeds[1]).toBeCloseTo(0.4);
+      expect(speeds[2]).toBeCloseTo(0.2);
+      expect(throttleManager.getThrottleState('CSX754')).toBeUndefined();
+      expect(mockClient.request).toHaveBeenLastCalledWith({ type: 'throttle', data: { throttle: 'CSX754', release: null } });
+    });
+
+    it('releases at once when the throttle is already stopped', async () => {
+      mockClient.emit('update', { type: 'throttle', data: { throttle: 'CSX754', speed: 0 } });
+
+      await throttleManager.releaseThrottle('CSX754', { brakeMs: 40, brakeStepMs: 10 });
+
+      expect(speedsSent()).toEqual([]);
+    });
+
+    it('still releases when braking fails', async () => {
+      mockClient.send.mockImplementation(() => { throw new Error('socket gone'); });
+
+      await throttleManager.releaseThrottle('CSX754', { brakeMs: 40, brakeStepMs: 10 });
+
+      expect(mockClient.request).toHaveBeenLastCalledWith({ type: 'throttle', data: { throttle: 'CSX754', release: null } });
+    });
+
+    it('does not brake without brakeMs', async () => {
+      await throttleManager.releaseThrottle('CSX754');
+
+      expect(speedsSent()).toEqual([]);
+    });
+
+    it('brakes each throttle in releaseAllThrottles', async () => {
+      await throttleManager.releaseAllThrottles({ brakeMs: 20, brakeStepMs: 10 });
+
+      expect(speedsSent().pop()).toBe(0);
+      expect(throttleManager.getThrottleIds()).toEqual([]);
     });
   });
 
@@ -416,6 +507,20 @@ describe('ThrottleManager', () => {
     });
   });
 
+  describe('late confirmations after release', () => {
+    it('are ignored rather than reported as lost', async () => {
+      mockClient.request.mockResolvedValue({ type: 'throttle', data: { throttle: 'CSX754', address: 754 } });
+      await throttleManager.acquireThrottle({ address: 754 });
+      await throttleManager.releaseThrottle('CSX754');
+
+      const lost = jest.fn();
+      throttleManager.on('throttle:lost', lost);
+      mockClient.emit('update', { type: 'throttle', data: { throttle: 'CSX754', speed: 0 } });
+
+      expect(lost).not.toHaveBeenCalled();
+    });
+  });
+
   describe('throttle updates', () => {
     beforeEach(async () => {
       mockClient.request.mockResolvedValue({
@@ -432,7 +537,7 @@ describe('ThrottleManager', () => {
         done();
       });
 
-      const message: ThrottleMessage = {
+      const message: any = {
         type: 'throttle',
         data: {
           throttle: 'CSX754',
@@ -444,7 +549,7 @@ describe('ThrottleManager', () => {
     });
 
     it('should update throttle state from unsolicited updates', () => {
-      const message: ThrottleMessage = {
+      const message: any = {
         type: 'throttle',
         data: {
           throttle: 'CSX754',
@@ -468,7 +573,7 @@ describe('ThrottleManager', () => {
         done();
       });
 
-      const message: ThrottleMessage = {
+      const message: any = {
         type: 'throttle',
         data: {
           throttle: 'UnknownThrottle',
@@ -489,11 +594,21 @@ describe('ThrottleManager', () => {
       await throttleManager.acquireThrottle({ address: 754 });
     });
 
-    it('should mark throttles as not acquired on disconnect', () => {
+    it('should drop throttles on disconnect, reporting each as lost', () => {
+      const lost: string[] = [];
+      throttleManager.on('throttle:lost', id => lost.push(id));
+
       mockClient.emit('disconnected');
 
-      const state = throttleManager.getThrottleState('CSX754');
-      expect(state?.acquired).toBe(false);
+      expect(lost).toEqual(['CSX754']);
+      expect(throttleManager.getThrottleState('CSX754')).toBeUndefined();
+      expect(throttleManager.getThrottleIds()).toEqual([]);
+    });
+
+    it('should let the address be acquired again after a disconnect', async () => {
+      mockClient.emit('disconnected');
+      await throttleManager.acquireThrottle({ address: 754 });
+      expect(mockClient.request).toHaveBeenCalledTimes(2);
     });
   });
 });

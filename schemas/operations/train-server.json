@@ -1,0 +1,177 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/operations/train-server.json",
+    "title": "jmri-json-train-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"train\"",
+    "properties": {
+        "userName": {
+            "type": "string",
+            "description": "Operations name for train"
+        },
+        "iconName": {
+            "type": "string",
+            "description": "Name of icon for train in panels"
+        },
+        "name": {
+            "type": "string",
+            "description": "Operations id for train"
+        },
+        "departureTime": {
+            "type": "string",
+            "description": "Formatted departure time"
+        },
+        "description": {
+            "type": "string",
+            "description": "Freeform description of train"
+        },
+        "comment": {
+            "type": "string",
+            "description": "Freeform comment concerning train"
+        },
+        "commentTermination": {
+            "type": "string",
+            "description": "Freeform comment concerning train termination"
+        },
+        "status": {
+            "type": "string",
+            "description": "Human readable train status"
+        },
+        "statusCode": {
+            "type": "integer",
+            "description": "Machine readable train status"
+        },
+        "length": {
+            "type": "integer",
+            "description": "Current train length"
+        },
+        "weight": {
+            "type": "integer",
+            "description": "Current train weight"
+        },
+        "caboose": {
+            "type": "string",
+            "description": "Caboose's road and number"
+        },
+        "leadEngine": {
+            "type": "string",
+            "description": "Road and number of the lead engine, if the train has one"
+        },
+        "route": {
+            "type": "string",
+            "description": "Name of the route assigned to the train"
+        },
+        "routeId": {
+            "type": "string",
+            "description": "ID of the route assigned to the train"
+        },
+        "locations": {
+            "type": "array",
+            "description": "Sorted list of locations in the route assigned to the train",
+            "items": {
+                "$ref": "#/$defs/routeLocation"
+            }
+        },
+        "engines": {
+            "type": "array",
+            "description": "Sorted list of engines in train",
+            "items": {
+                "$ref": "engine-server.json"
+            }
+        },
+        "cars": {
+            "type": "array",
+            "description": "Sorted list of cars in train",
+            "items": {
+                "$ref": "car-server.json"
+            }
+        },
+        "trainDepartsName": {
+            "type": "string",
+            "description": "Name of the location where train originates or an empty string"
+        },
+        "trainTerminatesName": {
+            "type": "string",
+            "description": "Name of the location where train terminates or an empty string"
+        },
+        "location": {
+            "type": "string",
+            "description": "Name of the current location of the train or an empty string"
+        },
+        "locationId": {
+            "type": "string",
+            "description": "Id of the current location of the train if present"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "userName"
+    ],
+    "$defs": {
+        "routeLocation": {
+            "type": "object",
+            "description": "JSON object for each location in the train's route",
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Operations id for this route location"
+                },
+                "userName": {
+                    "type": "string",
+                    "description": "Name of the location"
+                },
+                "trainDirection": {
+                    "type": "string",
+                    "description": "Direction the train travels at this location, for example \"North\""
+                },
+                "comment": {
+                    "type": "string",
+                    "description": "Freeform comment concerning this route location"
+                },
+                "sequenceId": {
+                    "type": "integer",
+                    "description": "Position of this location in the route, starting at 1"
+                },
+                "expectedArrivalTime": {
+                    "type": "string",
+                    "description": "Formatted expected arrival time, or \"-1\" if the train has already served this location"
+                },
+                "expectedDepartureTime": {
+                    "type": "string",
+                    "description": "Formatted expected departure time"
+                },
+                "location": {
+                    "type": "object",
+                    "description": "The location",
+                    "properties": {
+                        "userName": {
+                            "type": "string",
+                            "description": "Operations name for location"
+                        },
+                        "name": {
+                            "type": "string",
+                            "description": "Operations id for location"
+                        }
+                    },
+                    "additionalProperties": false,
+                    "required": [
+                        "userName",
+                        "name"
+                    ]
+                }
+            },
+            "additionalProperties": false,
+            "required": [
+                "name",
+                "userName",
+                "trainDirection",
+                "comment",
+                "sequenceId",
+                "expectedArrivalTime",
+                "expectedDepartureTime",
+                "location"
+            ]
+        }
+    }
+}

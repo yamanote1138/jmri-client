@@ -1,6 +1,6 @@
 {
   "name": "jmri-client",
-  "version": "5.3.0",
+  "version": "6.0.0",
   "description": "WebSocket client for JMRI with real-time updates and throttle control - works in both Node.js and browsers",
   "main": "./dist/cjs/index.js",
   "module": "./dist/esm/index.js",
@@ -26,7 +26,10 @@
     "test:reconnect:browser": "node ./tests/browser/serve.mjs",
     "test:reconnect:browser:headless": "node ./tests/browser/playwright-reconnect-test.mjs",
     "functional": "node ./tests/functional/interactive-test.mjs",
-    "demo:mock": "node ./examples/mock-demo.mjs"
+    "demo:mock": "node ./examples/mock-demo.mjs",
+    "schemas:sync": "scripts/sync-schemas.sh",
+    "generate": "node scripts/generate-types.mjs",
+    "generate:check": "node scripts/generate-types.mjs --check"
   },
   "keywords": [
     "jmri",
@@ -64,8 +67,11 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^22.0.0",
     "@types/ws": "^8.18.0",
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "esbuild": "^0.28.0",
     "jest": "^30.0.0",
+    "json-schema-to-typescript": "^16.0.0",
     "playwright": "^1.60.0",
     "ts-jest": "^29.4.11",
     "typescript": "^6.0.0"
@@ -75,11 +81,19 @@
     "ws": "^8.21.0"
   },
   "overrides": {
-    "js-yaml": "^3.15.2",
-    "@babel/core": "^7.29.6"
+    "@istanbuljs/load-nyc-config": {
+      "js-yaml": "^3.15.2"
+    },
+    "@babel/core": "^7.29.6",
+    "glob": "^14.0.6",
+    "minimatch": "^11.0.8"
   },
   "files": [
     "dist",
     "docs"
-  ]
+  ],
+  "jmri": {
+    "minimumVersion": "5.19.0",
+    "schemaTag": "v5.19.2"
+  }
 }

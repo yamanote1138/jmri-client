@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/util/sessionLogout-client.json",
+    "title": "jmri-json-sessionLogout-client-message",
+    "type": "object",
+    "description": "Schema data object in message from client to JMRI for type \"sessionLogout\"",
+    "properties": {
+        "token": {
+            "type": "string",
+            "description": "The authentication token to invalidate"
+        },
+        "userName": {
+            "type": "string",
+            "description": "The user name the token belongs to"
+        }
+    },
+    "additionalProperties": false,
+    "required": ["token"]
+}

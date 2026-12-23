@@ -1,0 +1,22 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/roster/rosterGroup-server.json",
+    "title": "jmri-json-rosterGroup-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"rosterGroup\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Name of the rosterGroup"
+        },
+        "length": {
+            "type": "integer",
+            "description": "Number of entries in the rosterGroup"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "length"
+    ]
+}

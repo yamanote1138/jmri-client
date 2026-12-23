@@ -1,0 +1,48 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/schema/json-client.json",
+    "title": "jmri-json-client-message",
+    "type": "object",
+    "description": "Message from a client to JMRI",
+    "properties": {
+        "type": {
+            "type": "string",
+            "description": "Type of the data, such as \"sensor\", or of the message itself, such as \"ping\" or \"hello\""
+        },
+        "data": {
+            "type": "object",
+            "description": "Data for the message; its schema depends on \"type\""
+        },
+        "method": {
+            "type": "string",
+            "enum": [
+                "get",
+                "put",
+                "post",
+                "delete",
+                "list"
+            ],
+            "description": "What to do with the data: \"get\", \"put\" (create or update), \"post\" (change an existing object), \"delete\" or \"list\"; defaults to \"get\""
+        },
+        "list": {
+            "type": "string",
+            "description": "Type to list, such as \"sensors\"; send it without \"type\", or with a \"type\" of \"list\""
+        },
+        "id": {
+            "type": "integer",
+            "description": "Number picked by the client; JMRI includes it in any message sent in direct reply; ignored unless a positive integer"
+        }
+    },
+    "anyOf": [
+        {
+            "required": [
+                "type"
+            ]
+        },
+        {
+            "required": [
+                "list"
+            ]
+        }
+    ]
+}

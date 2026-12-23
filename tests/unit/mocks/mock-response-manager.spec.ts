@@ -12,7 +12,7 @@ describe('MockResponseManager', () => {
       const response = await manager.getMockResponse({ type: 'rosterGroup', method: 'list' });
 
       expect(response).not.toBeNull();
-      expect(response!.type).toBe('rosterGroup');
+      expect(response!.type).toBe('list');
       expect(Array.isArray(response!.data)).toBe(true);
       expect(response!.data.length).toBeGreaterThan(0);
     });
@@ -31,12 +31,11 @@ describe('MockResponseManager', () => {
     it('should return only entries belonging to the requested group', async () => {
       const groupsResponse = await manager.getMockResponse({ type: 'rosterGroup', method: 'list' });
       const groups = groupsResponse!.data as Array<{ type: string; data: { name: string; length: number } }>;
-      const firstGroupName = groups[0].data.name;
+      const firstGroupName = groups.find(g => g.data.name !== 'All Entries')!.data.name;
 
       const response = await manager.getMockResponse({
         type: 'roster',
-        method: 'list',
-        params: { group: firstGroupName }
+        data: { group: firstGroupName }
       });
 
       expect(response).not.toBeNull();
@@ -50,11 +49,42 @@ describe('MockResponseManager', () => {
     it('should return empty array for unknown group', async () => {
       const response = await manager.getMockResponse({
         type: 'roster',
-        method: 'list',
-        params: { group: 'no-such-group' }
+        data: { group: 'no-such-group' }
       });
 
       expect(response!.data).toEqual([]);
+    });
+  });
+
+  describe('roster filters', () => {
+    it('should count the groups from the roster, with All Entries first', async () => {
+      const response = await manager.getMockResponse({ type: 'rosterGroup', method: 'list' });
+      const groups = (response!.data as Array<{ data: { name: string; length: number } }>).map(g => [g.data.name, g.data.length]);
+
+      expect(groups).toEqual([['All Entries', 3], ['diesels', 2], ['steam', 1]]);
+    });
+
+    it('should keep every entry for the virtual All Entries group', async () => {
+      const response = await manager.getMockResponse({ type: 'roster', data: { group: 'All Entries' } });
+
+      expect(response!.data).toHaveLength(3);
+    });
+
+    it('should filter by name and address like the roster schema says', async () => {
+      const byName = await manager.getMockResponse({ type: 'roster', data: { name: 'UP3985' } });
+      const byAddress = await manager.getMockResponse({ type: 'roster', data: { address: '754' } });
+
+      expect(byName!.data.map((e: any) => e.data.name)).toEqual(['UP3985']);
+      expect(byAddress!.data.map((e: any) => e.data.name)).toEqual(['CSX754']);
+    });
+  });
+
+  describe('system connections', () => {
+    it('should list connections as a list of systemConnection messages', async () => {
+      const response = await manager.getMockResponse({ type: 'systemConnections', method: 'list' });
+
+      expect(response!.type).toBe('list');
+      expect(response!.data.map((c: any) => [c.type, c.data.prefix])).toEqual([['systemConnection', 'D'], ['systemConnection', 'I']]);
     });
   });
 
@@ -118,7 +148,7 @@ describe('MockResponseManager', () => {
       const response = await manager.getMockResponse({ type: 'sensor', method: 'list' });
 
       const sensors = response!.data as Array<{ type: string; data: { name: string; inverted: boolean; state: number } }>;
-      expect(response!.type).toBe('sensor');
+      expect(response!.type).toBe('list');
       expect(sensors.length).toBeGreaterThan(0);
       expect(sensors[0].type).toBe('sensor');
       expect(typeof sensors[0].data.inverted).toBe('boolean');

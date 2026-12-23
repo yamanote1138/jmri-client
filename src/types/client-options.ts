@@ -109,15 +109,18 @@ export interface JmriClientOptions {
    */
   heartbeat: HeartbeatOptions;
 
-  /**
-   * Maximum number of messages to queue when disconnected (default: 100)
-   */
-  messageQueueSize: number;
 
   /**
    * Default timeout for request/response in milliseconds (default: 10000)
    */
   requestTimeout: number;
+
+  /**
+   * Refuse a JMRI server older than the minimum release this client supports (default: false).
+   * When false the client only reports it, in the `compatibility` event; when true it also
+   * emits an `error` with a JmriCompatibilityError and disconnects.
+   */
+  strictVersion: boolean;
 
   /**
    * Mock mode configuration (default: disabled)
@@ -147,8 +150,8 @@ export const DEFAULT_CLIENT_OPTIONS: JmriClientOptions = {
     interval: 30000,
     timeout: 5000
   },
-  messageQueueSize: 100,
   requestTimeout: 10000,
+  strictVersion: false,
   mock: {
     enabled: false,
     responseDelay: 50
@@ -165,8 +168,8 @@ export type PartialClientOptions = Partial<{
   autoConnect: boolean;
   reconnection: Partial<ReconnectionOptions>;
   heartbeat: Partial<HeartbeatOptions>;
-  messageQueueSize: number;
   requestTimeout: number;
+  strictVersion: boolean;
   mock: Partial<MockOptions>;
 }>;
 
@@ -184,8 +187,8 @@ export function mergeOptions(userOptions?: PartialClientOptions): JmriClientOpti
   if (userOptions.port !== undefined) options.port = userOptions.port;
   if (userOptions.protocol !== undefined) options.protocol = userOptions.protocol;
   if (userOptions.autoConnect !== undefined) options.autoConnect = userOptions.autoConnect;
-  if (userOptions.messageQueueSize !== undefined) options.messageQueueSize = userOptions.messageQueueSize;
   if (userOptions.requestTimeout !== undefined) options.requestTimeout = userOptions.requestTimeout;
+  if (userOptions.strictVersion !== undefined) options.strictVersion = userOptions.strictVersion;
 
   if (userOptions.reconnection) {
     options.reconnection = { ...DEFAULT_CLIENT_OPTIONS.reconnection, ...userOptions.reconnection };

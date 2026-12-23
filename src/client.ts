@@ -4,23 +4,27 @@
 
 import { EventEmitter } from 'eventemitter3';
 import { WebSocketClient } from './core/websocket-client.js';
-import { PowerManager } from './managers/power-manager.js';
+import { PowerManager, PowerManagerInfo } from './managers/power-manager.js';
 import { RosterManager } from './managers/roster-manager.js';
-import { ThrottleManager } from './managers/throttle-manager.js';
+import { ThrottleManager, ReleaseOptions } from './managers/throttle-manager.js';
 import { TurnoutManager } from './managers/turnout-manager.js';
 import { LightManager } from './managers/light-manager.js';
 import { SensorManager } from './managers/sensor-manager.js';
+import { RouteManager } from './managers/route-manager.js';
+import { MemoryManager } from './managers/memory-manager.js';
 import { SystemConnectionsManager } from './managers/system-connections-manager.js';
 import { JmriClientOptions, PartialClientOptions, mergeOptions } from './types/client-options.js';
-import { PowerState, RosterEntryWrapper, RosterGroup, TurnoutState, TurnoutData, LightState, LightData, SensorState, SettableSensorState, SensorData, SystemConnectionData } from './types/jmri-messages.js';
-import { ConnectionState } from './types/events.js';
+import { PowerState, RouteState, RouteData, MemoryValue, MemoryData, RosterEntry, RosterGroup, TurnoutState, TurnoutData, LightState, LightData, SensorState, SettableSensorState, SensorData, SystemConnection } from './types/jmri-messages.js';
+import { ConnectionState, EventArgs } from './types/events.js';
+import type { HelloServer } from './generated/util/hello-server.js';
+import { checkCompatibility, CompatibilityResult, JmriCompatibilityError } from './core/compatibility.js';
 import { ThrottleAcquireOptions, ThrottleFunctionKey, ThrottleState } from './types/throttle.js';
 
 /**
  * JMRI WebSocket Client
  * Provides event-driven interface to JMRI with throttle control
  */
-export class JmriClient extends EventEmitter {
+export class JmriClient extends EventEmitter<EventArgs> {
   private options: JmriClientOptions;
   protected wsClient: WebSocketClient;
   private powerManager: PowerManager;
@@ -28,8 +32,12 @@ export class JmriClient extends EventEmitter {
   private throttleManager: ThrottleManager;
   private turnoutManager: TurnoutManager;
   private lightManager: LightManager;
+  private routeManager: RouteManager;
+  private memoryManager: MemoryManager;
   private sensorManager: SensorManager;
   private systemConnectionsManager: SystemConnectionsManager;
+  private serverInfo: HelloServer | undefined;
+  private compatibility: CompatibilityResult | undefined;
 
   /**
    * Create a new JMRI client
@@ -62,6 +70,8 @@ export class JmriClient extends EventEmitter {
     this.throttleManager = new ThrottleManager(this.wsClient);
     this.turnoutManager = new TurnoutManager(this.wsClient);
     this.lightManager = new LightManager(this.wsClient);
+    this.routeManager = new RouteManager(this.wsClient);
+    this.memoryManager = new MemoryManager(this.wsClient);
     this.sensorManager = new SensorManager(this.wsClient);
     this.systemConnectionsManager = new SystemConnectionsManager(this.wsClient);
 
@@ -72,6 +82,7 @@ export class JmriClient extends EventEmitter {
       this.emit('reconnecting', attempt, delay)
     );
     this.wsClient.on('reconnected', () => this.emit('reconnected'));
+    this.wsClient.on('debug', (message: string) => this.emit('debug', message));
     this.wsClient.on('reconnectionFailed', (attempts: number) =>
       this.emit('reconnectionFailed', attempts)
     );
@@ -81,11 +92,11 @@ export class JmriClient extends EventEmitter {
     this.wsClient.on('error', (error: Error) => this.emit('error', error));
     this.wsClient.on('heartbeat:sent', () => this.emit('heartbeat:sent'));
     this.wsClient.on('heartbeat:timeout', () => this.emit('heartbeat:timeout'));
-    this.wsClient.on('hello', (data: any) => this.emit('hello', data));
+    this.wsClient.on('hello', (data: HelloServer) => this.handleHello(data));
 
     // Forward events from managers
-    this.powerManager.on('power:changed', (state: PowerState) =>
-      this.emit('power:changed', state)
+    this.powerManager.on('power:changed', (state: PowerState, prefix?: string) =>
+      this.emit('power:changed', state, prefix)
     );
     this.turnoutManager.on('turnout:changed', (name: string, state: TurnoutState) =>
       this.emit('turnout:changed', name, state)
@@ -96,7 +107,18 @@ export class JmriClient extends EventEmitter {
     this.sensorManager.on('sensor:changed', (name: string, state: SensorState) =>
       this.emit('sensor:changed', name, state)
     );
-    for (const manager of [this.lightManager, this.turnoutManager, this.sensorManager]) {
+    this.routeManager.on('route:changed', (name: string, state: RouteState) =>
+      this.emit('route:changed', name, state)
+    );
+    this.memoryManager.on('memory:changed', (name: string, value: MemoryValue) =>
+      this.emit('memory:changed', name, value)
+    );
+    this.wsClient.on('update', (message: any) => {
+      if (message.type === 'message' && message.data) {
+        this.emit('notification', message.data);
+      }
+    });
+    for (const manager of [this.powerManager, this.throttleManager, this.lightManager, this.turnoutManager, this.sensorManager, this.routeManager, this.memoryManager]) {
       manager.on('error', (error: Error) => this.emit('error', error));
     }
     this.throttleManager.on('throttle:acquired', (id: string) =>
@@ -115,16 +137,76 @@ export class JmriClient extends EventEmitter {
     // Auto-connect if enabled
     if (this.options.autoConnect) {
       this.connect().catch((error) => {
-        this.emit('error', error);
+        // A version rejection was already announced by handleHello
+        if (!(error instanceof JmriCompatibilityError)) this.emit('error', error);
       });
     }
   }
 
+  /** Remember the greeting, judge the server's version, and tell listeners (on every connect and reconnect) */
+  private handleHello(data: HelloServer): void {
+    this.serverInfo = data;
+    this.emit('hello', data);
+
+    this.compatibility = checkCompatibility(data);
+    this.emit('compatibility', this.compatibility);
+
+    if (this.options.strictVersion && this.compatibility.status === 'below-minimum') {
+      this.emit('error', new JmriCompatibilityError(this.compatibility));
+      this.wsClient.disconnect().catch((error: Error) => this.emit('error', error));
+      return;
+    }
+
+    this.emit('ready');
+  }
+
   /**
-   * Connect to JMRI server
+   * What JMRI said about itself in its last `hello`: version, JSON protocol version,
+   * railroad name, node and active profile. Undefined until the first connect.
+   */
+  getServerInfo(): HelloServer | undefined {
+    return this.serverInfo;
+  }
+
+  /**
+   * How the connected JMRI's version compares with what this client supports.
+   * Undefined until the first connect.
+   */
+  getCompatibility(): CompatibilityResult | undefined {
+    return this.compatibility;
+  }
+
+  /**
+   * Connect to JMRI server.
+   *
+   * With `strictVersion` on, this waits for JMRI's greeting and rejects with a
+   * `JmriCompatibilityError` (and disconnects) if JMRI is older than the minimum.
    */
   async connect(): Promise<void> {
-    return this.wsClient.connect();
+    if (!this.options.strictVersion) {
+      return this.wsClient.connect();
+    }
+
+    // Listen before connecting: the greeting can arrive as soon as the socket opens
+    const verdict = new Promise<void>((resolve, reject) => {
+      const done = () => {
+        this.off('ready', onReady);
+        this.off('compatibility', onCompatibility);
+        this.off('disconnected', onDisconnected);
+      };
+      const onReady = () => { done(); resolve(); };
+      const onCompatibility = (result: CompatibilityResult) => {
+        if (result.status === 'below-minimum') { done(); reject(new JmriCompatibilityError(result)); }
+      };
+      const onDisconnected = () => { done(); reject(new Error('Connection closed before JMRI sent its version')); };
+      this.on('ready', onReady);
+      this.on('compatibility', onCompatibility);
+      this.on('disconnected', onDisconnected);
+    });
+    verdict.catch(() => undefined); // a failed connect rejects below; don't leave this one unhandled
+
+    await this.wsClient.connect();
+    return verdict;
   }
 
   /**
@@ -169,16 +251,27 @@ export class JmriClient extends EventEmitter {
    * Set track power state
    * @param state - The desired power state
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
+   * @returns The state JMRI settled on. If JMRI first reports UNKNOWN while the command station
+   *   is working, waits up to 3 s for the real state, and resolves UNKNOWN only if none arrives.
    */
-  async setPower(state: PowerState, prefix?: string): Promise<void> {
+  async setPower(state: PowerState, prefix?: string): Promise<PowerState> {
     return this.powerManager.setPower(state, prefix);
+  }
+
+  /**
+   * List JMRI's power managers, joined to their system connections (name, prefix, state,
+   * default, connectionType). `powerCapable` is `false` for a connection known not to supply
+   * track power (a programmer-only LocoNet PR2/PR4); `undefined` means unknown, never "yes".
+   */
+  async listPowerManagers(): Promise<PowerManagerInfo[]> {
+    return this.powerManager.listPowerManagers();
   }
 
   /**
    * Turn track power on
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
    */
-  async powerOn(prefix?: string): Promise<void> {
+  async powerOn(prefix?: string): Promise<PowerState> {
     return this.powerManager.powerOn(prefix);
   }
 
@@ -186,7 +279,7 @@ export class JmriClient extends EventEmitter {
    * Turn track power off
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
    */
-  async powerOff(prefix?: string): Promise<void> {
+  async powerOff(prefix?: string): Promise<PowerState> {
     return this.powerManager.powerOff(prefix);
   }
 
@@ -206,7 +299,7 @@ export class JmriClient extends EventEmitter {
    * await client.powerOn('L'); // power on via LocoNet only
    * ```
    */
-  async getSystemConnections(): Promise<SystemConnectionData[]> {
+  async getSystemConnections(): Promise<SystemConnection[]> {
     return this.systemConnectionsManager.getSystemConnections();
   }
 
@@ -217,29 +310,37 @@ export class JmriClient extends EventEmitter {
   /**
    * Get all roster entries
    */
-  async getRoster(): Promise<RosterEntryWrapper[]> {
+  async getRoster(): Promise<RosterEntry[]> {
     return this.rosterManager.getRoster();
+  }
+
+  /**
+   * URL of a roster entry's icon on the JMRI web server, or undefined when the entry has no icon
+   * (JMRI answers 404 for those).
+   * @param entry - A roster entry
+   * @param options - `maxHeight` asks JMRI to scale the icon down to that many pixels
+   */
+  getRosterIconUrl(entry: Pick<RosterEntry, 'icon'>, options: { maxHeight?: number } = {}): string | undefined {
+    if (!entry.icon) {
+      return undefined;
+    }
+    const base = `${this.options.protocol === 'wss' ? 'https' : 'http'}://${this.options.host}:${this.options.port}`;
+    const query = options.maxHeight !== undefined ? `${entry.icon.includes('?') ? '&' : '?'}maxHeight=${options.maxHeight}` : '';
+    return `${base}${entry.icon}${query}`;
   }
 
   /**
    * Get roster entry by name
    */
-  async getRosterEntryByName(name: string): Promise<RosterEntryWrapper | undefined> {
+  async getRosterEntryByName(name: string): Promise<RosterEntry | undefined> {
     return this.rosterManager.getRosterEntryByName(name);
   }
 
   /**
    * Get roster entry by address
    */
-  async getRosterEntryByAddress(address: string | number): Promise<RosterEntryWrapper | undefined> {
+  async getRosterEntryByAddress(address: string | number): Promise<RosterEntry | undefined> {
     return this.rosterManager.getRosterEntryByAddress(address);
-  }
-
-  /**
-   * Search roster by partial name match
-   */
-  async searchRoster(query: string): Promise<RosterEntryWrapper[]> {
-    return this.rosterManager.searchRoster(query);
   }
 
   /**
@@ -252,7 +353,7 @@ export class JmriClient extends EventEmitter {
   /**
    * Get roster entries belonging to a specific group
    */
-  async getRosterEntriesByGroup(group: string): Promise<RosterEntryWrapper[]> {
+  async getRosterEntriesByGroup(group: string): Promise<RosterEntry[]> {
     return this.rosterManager.getRosterEntriesByGroup(group);
   }
 
@@ -293,6 +394,15 @@ export class JmriClient extends EventEmitter {
    */
   async listTurnouts(): Promise<TurnoutData[]> {
     return this.turnoutManager.listTurnouts();
+  }
+
+  /**
+   * List all turnouts and watch them all: JMRI sends each one's changes (`turnout:changed`),
+   * including changes made by other programs and by hardware. `listTurnouts` alone does not
+   * subscribe. Call again to pick up turnouts added later.
+   */
+  async watchTurnouts(): Promise<TurnoutData[]> {
+    return this.turnoutManager.watchTurnouts();
   }
 
   /**
@@ -349,6 +459,15 @@ export class JmriClient extends EventEmitter {
   }
 
   /**
+   * List all lights and watch them all: JMRI sends each one's changes (`light:changed`),
+   * including changes made by other programs and by hardware. `listLights` alone does not
+   * subscribe. Call again to pick up lights added later.
+   */
+  async watchLights(): Promise<LightData[]> {
+    return this.lightManager.watchLights();
+  }
+
+  /**
    * Get cached light state without a network request
    */
   getLightState(name: string): LightState | undefined {
@@ -391,6 +510,15 @@ export class JmriClient extends EventEmitter {
     return this.sensorManager.listSensors();
   }
 
+  /**
+   * List all sensors and watch them all: JMRI sends each one's changes (`sensor:changed`),
+   * including changes made by other programs and by hardware. `listSensors` alone does not
+   * subscribe. Call again to pick up sensors added later.
+   */
+  async watchSensors(): Promise<SensorData[]> {
+    return this.sensorManager.watchSensors();
+  }
+
   /** Get cached sensor state without a network request */
   getSensorState(name: string): SensorState | undefined {
     return this.sensorManager.getSensorState(name);
@@ -399,6 +527,82 @@ export class JmriClient extends EventEmitter {
   /** Get all cached sensor states */
   getCachedSensors(): Map<string, SensorState> {
     return this.sensorManager.getCachedSensors();
+  }
+
+  // ============================================================================
+  // Routes
+  // ============================================================================
+
+  /** Get a route's state by system or user name; JMRI then sends you its changes */
+  async getRoute(name: string): Promise<RouteState> {
+    return this.routeManager.getRoute(name);
+  }
+
+  /** Set a route, so that JMRI runs its actions */
+  async activateRoute(name: string): Promise<void> {
+    return this.routeManager.activateRoute(name);
+  }
+
+  /** Toggle a route */
+  async toggleRoute(name: string): Promise<void> {
+    return this.routeManager.toggleRoute(name);
+  }
+
+  /** List all routes (does not subscribe) */
+  async listRoutes(): Promise<RouteData[]> {
+    return this.routeManager.listRoutes();
+  }
+
+  /** List all routes and watch them all (`route:changed`). Call again to pick up routes added later. */
+  async watchRoutes(): Promise<RouteData[]> {
+    return this.routeManager.watchRoutes();
+  }
+
+  /** Get cached route state without a network request */
+  getRouteState(name: string): RouteState | undefined {
+    return this.routeManager.getRouteState(name);
+  }
+
+  /** Get all cached route states */
+  getCachedRoutes(): Map<string, RouteState> {
+    return this.routeManager.getCachedRoutes();
+  }
+
+  // ============================================================================
+  // Memories
+  // ============================================================================
+
+  /**
+   * Get a memory's value by system or user name; JMRI then sends you its changes.
+   * Memories are how scripts, LogixNG and clients share values, such as "start" and "progress".
+   */
+  async getMemory(name: string): Promise<MemoryValue> {
+    return this.memoryManager.getMemory(name);
+  }
+
+  /** Set a memory's value (text), or clear it with null */
+  async setMemory(name: string, value: string | null): Promise<void> {
+    return this.memoryManager.setMemory(name, value);
+  }
+
+  /** List all memories (does not subscribe) */
+  async listMemories(): Promise<MemoryData[]> {
+    return this.memoryManager.listMemories();
+  }
+
+  /** List all memories and watch them all (`memory:changed`). Call again to pick up memories added later. */
+  async watchMemories(): Promise<MemoryData[]> {
+    return this.memoryManager.watchMemories();
+  }
+
+  /** Get a cached memory value without a network request */
+  getMemoryValue(name: string): MemoryValue | undefined {
+    return this.memoryManager.getMemoryValue(name);
+  }
+
+  /** Get all cached memory values */
+  getCachedMemories(): Map<string, MemoryValue> {
+    return this.memoryManager.getCachedMemories();
   }
 
   // ============================================================================
@@ -423,9 +627,10 @@ export class JmriClient extends EventEmitter {
 
   /**
    * Release a throttle
+   * @param options - `brakeMs` slows a moving locomotive to a stop over that time before releasing
    */
-  async releaseThrottle(throttleId: string): Promise<void> {
-    return this.throttleManager.releaseThrottle(throttleId);
+  async releaseThrottle(throttleId: string, options?: ReleaseOptions): Promise<void> {
+    return this.throttleManager.releaseThrottle(throttleId, options);
   }
 
   /**
@@ -449,10 +654,10 @@ export class JmriClient extends EventEmitter {
   }
 
   /**
-   * Set throttle function (F0-F28)
+   * Set throttle function (F0-F84; how many a locomotive has depends on its connection)
    *
    * @param throttleId - Throttle ID from acquireThrottle
-   * @param functionKey - Function key (F0-F28)
+   * @param functionKey - Function key, 'F0' to 'F84'
    * @param value - True to activate, false to deactivate
    *
    * @example
@@ -470,13 +675,6 @@ export class JmriClient extends EventEmitter {
   }
 
   /**
-   * Emergency stop for a throttle (speed to 0)
-   */
-  async emergencyStop(throttleId: string): Promise<void> {
-    return this.throttleManager.emergencyStop(throttleId);
-  }
-
-  /**
    * Set throttle to idle (speed to 0, maintain direction)
    */
   async idleThrottle(throttleId: string): Promise<void> {
@@ -488,6 +686,15 @@ export class JmriClient extends EventEmitter {
    */
   getThrottleState(throttleId: string): ThrottleState | undefined {
     return this.throttleManager.getThrottleState(throttleId);
+  }
+
+  /**
+   * Find the throttle this client holds for a locomotive address
+   * @param address - DCC address
+   * @param prefix - Connection prefix, when the address is used on several connections
+   */
+  getThrottleByAddress(address: number, prefix?: string): ThrottleState | undefined {
+    return this.throttleManager.getThrottleByAddress(address, prefix);
   }
 
   /**
@@ -506,8 +713,9 @@ export class JmriClient extends EventEmitter {
 
   /**
    * Release all throttles
+   * @param options - `brakeMs` slows each moving locomotive to a stop before releasing it
    */
-  async releaseAllThrottles(): Promise<void> {
-    return this.throttleManager.releaseAllThrottles();
+  async releaseAllThrottles(options?: ReleaseOptions): Promise<void> {
+    return this.throttleManager.releaseAllThrottles(options);
   }
 }

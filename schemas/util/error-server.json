@@ -1,0 +1,41 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/util/error-server.json",
+    "title": "jmri-json-error-server-message",
+    "type": "object",
+    "description": "Data in an error message from JMRI",
+    "properties": {
+        "code": {
+            "type": "integer",
+            "description": "HTTP status code for the error, such as 400, 404, 409 or 500"
+        },
+        "message": {
+            "type": "string",
+            "description": "Description of the error in the client's language, suitable to show to a user"
+        },
+        "forceDelete": {
+            "type": "string",
+            "description": "Only sent when a delete fails with a 409 because something is using the object; send this token back as \"forceDelete\" in a second delete to delete it anyway"
+        },
+        "conflict": {
+            "type": "array",
+            "description": "What is using the object, sent with a 409 delete conflict; a list of names for most types, or full messages for each car or location for operations",
+            "items": {
+                "type": [
+                    "string",
+                    "object"
+                ]
+            }
+        }
+    },
+    "additionalProperties": true,
+    "required": [
+        "code",
+        "message"
+    ],
+    "dependentRequired": {
+        "conflict": [
+            "forceDelete"
+        ]
+    }
+}

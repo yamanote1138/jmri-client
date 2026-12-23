@@ -142,27 +142,7 @@
 
 ### Wrong Address After Acquiring Multiple Throttles
 
-**Symptoms:**
-- A throttle's reported address/status is briefly (or persistently) that of a different, earlier-requested locomotive
-- Only happens when acquiring several throttles in quick succession
-
-**Explanation:**
-- JMRI versions before 5.17.3 have a race in the JSON server's throttle handling: two `acquireThrottle()` requests arriving close together (e.g. fired without awaiting each one, such as via `Promise.all`) could have their replies crossed
-- Fixed upstream in the JMRI 5.17.3 test release. The 5.16 production release still has the race.
-
-**Solution:**
-```typescript
-// Await each acquisition before starting the next
-const loco1 = await client.acquireThrottle({ address: 3 });
-const loco2 = await client.acquireThrottle({ address: 754 });
-
-// Avoid this pattern on JMRI < 5.17.3:
-// const [loco1, loco2] = await Promise.all([
-//   client.acquireThrottle({ address: 3 }),
-//   client.acquireThrottle({ address: 754 })
-// ]);
-```
-Upgrading JMRI to 5.17.3 or later (or the next production release after 5.16) also resolves this.
+JMRI before 5.17.3 had a race that could cross the replies to two throttle acquisitions sent close together. jmri-client 6 needs JMRI 5.19 or later, so this no longer applies. If you run jmri-client 5.x on an older JMRI, await each `acquireThrottle()` before the next.
 
 ### Throttle Lost on Reconnect
 
@@ -242,15 +222,7 @@ client.on('reconnected', async () => {
 
 **Solutions:**
 
-1. **Limit message queue size:**
-   ```typescript
-   const client = new JmriClient({
-     host: 'jmri.local',
-     messageQueueSize: 50  // Reduce from default 100
-   });
-   ```
-
-2. **Remove event listeners when done:**
+1. **Remove event listeners when done:**
    ```typescript
    const handler = (state) => console.log(state);
    client.on('power:changed', handler);
@@ -259,7 +231,7 @@ client.on('reconnected', async () => {
    client.off('power:changed', handler);
    ```
 
-3. **Disconnect when not in use:**
+2. **Disconnect when not in use:**
    ```typescript
    await client.disconnect();
    ```
@@ -362,15 +334,14 @@ await client.setThrottleSpeed(throttle, 0.5);  // ✓ Correct
 await client.setThrottleSpeed(throttle, 50);   // ✗ Wrong
 ```
 
-### "Invalid function key: F29"
+### "Invalid function key: F85"
 
-**Cause:** Function key out of valid range (F0-F28)
+**Cause:** Function key out of valid range. JMRI's throttle schema allows F0 to F84, and the client throws a `JmriClientError` (code `INVALID_FUNCTION_KEY`) for anything else. How many keys a locomotive really has depends on its connection (F28 for most DCC, F68 for LocoNet and DCC-EX).
 
 **Solution:**
 ```typescript
-// Only F0-F28 are valid
-await client.setThrottleFunction(throttle, 'F0', true);   // ✓ Correct
-await client.setThrottleFunction(throttle, 'F29', true);  // ✗ Wrong
+await client.setThrottleFunction(throttle, 'F29', true);  // ✓ Correct
+await client.setThrottleFunction(throttle, 'F85', true);  // ✗ Wrong
 ```
 
 ## Still Having Issues?

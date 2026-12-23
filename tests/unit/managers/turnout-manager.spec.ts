@@ -1,23 +1,23 @@
 import { TurnoutManager } from '../../../src/managers/turnout-manager';
-import { WebSocketClient } from '../../../src/core/websocket-client';
-import { TurnoutState, TurnoutMessage } from '../../../src/types/jmri-messages';
+import { TurnoutState } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
 jest.mock('../../../src/core/websocket-client');
 
 describe('TurnoutManager', () => {
   let turnoutManager: TurnoutManager;
-  let mockClient: jest.Mocked<WebSocketClient>;
+  let mockClient: any;
 
   beforeEach(() => {
     mockClient = new EventEmitter() as any;
     mockClient.request = jest.fn();
+    mockClient.requestList = jest.fn();
     turnoutManager = new TurnoutManager(mockClient as any);
   });
 
   describe('getTurnout', () => {
     it('should request and return the current state', async () => {
-      const response: TurnoutMessage = {
+      const response: any = {
         type: 'turnout',
         data: { name: 'LT1', state: TurnoutState.CLOSED }
       };
@@ -130,35 +130,24 @@ describe('TurnoutManager', () => {
 
   describe('listTurnouts', () => {
     it('should request a list of all turnouts', async () => {
-      mockClient.request.mockResolvedValue({
-        type: 'turnout',
-        data: [
-          { type: 'turnout', data: { name: 'LT1', state: TurnoutState.CLOSED } },
-          { type: 'turnout', data: { name: 'LT2', state: TurnoutState.THROWN } }
-        ],
-        id: 1
-      });
+      mockClient.requestList.mockResolvedValue([
+          { name: 'LT1', state: TurnoutState.CLOSED },
+          { name: 'LT2', state: TurnoutState.THROWN }
+        ]);
 
       const turnouts = await turnoutManager.listTurnouts();
 
-      expect(mockClient.request).toHaveBeenCalledWith({
-        type: 'turnout',
-        method: 'list'
-      });
+      expect(mockClient.requestList).toHaveBeenCalledWith('turnout');
       expect(turnouts).toHaveLength(2);
       expect(turnouts[0].name).toBe('LT1');
       expect(turnouts[1].name).toBe('LT2');
     });
 
     it('should cache states from the list response', async () => {
-      mockClient.request.mockResolvedValue({
-        type: 'turnout',
-        data: [
-          { type: 'turnout', data: { name: 'LT1', state: TurnoutState.CLOSED } },
-          { type: 'turnout', data: { name: 'LT2', state: TurnoutState.THROWN } }
-        ],
-        id: 1
-      });
+      mockClient.requestList.mockResolvedValue([
+          { name: 'LT1', state: TurnoutState.CLOSED },
+          { name: 'LT2', state: TurnoutState.THROWN }
+        ]);
 
       await turnoutManager.listTurnouts();
 
@@ -166,13 +155,6 @@ describe('TurnoutManager', () => {
       expect(turnoutManager.getTurnoutState('LT2')).toBe(TurnoutState.THROWN);
     });
 
-    it('should return empty array for non-array response', async () => {
-      mockClient.request.mockResolvedValue({ type: 'turnout', data: {} });
-
-      const turnouts = await turnoutManager.listTurnouts();
-
-      expect(turnouts).toEqual([]);
-    });
   });
 
   describe('getTurnoutState', () => {

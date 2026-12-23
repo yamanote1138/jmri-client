@@ -5,7 +5,7 @@ import { SensorState, SettableSensorState, SensorData } from '../types/jmri-mess
 import { NamedObjectManager } from './named-object-manager.js';
 
 /** Manages JMRI sensor state */
-export class SensorManager extends NamedObjectManager<SensorState, SensorData> {
+export class SensorManager extends NamedObjectManager<'sensor', SensorState> {
   constructor(client: WebSocketClient) {
     super(client, 'sensor', 'sensor:changed', SensorState.UNKNOWN);
   }
@@ -31,6 +31,15 @@ export class SensorManager extends NamedObjectManager<SensorState, SensorData> {
   /** Set a sensor to INACTIVE */
   async setSensorInactive(name: string): Promise<void> {
     return this.setSensor(name, SensorState.INACTIVE);
+  }
+
+  /**
+   * List all sensors known to JMRI and watch every one: JMRI then sends their changes, and they
+   * are fetched again after a reconnect. Call it again to pick up sensors added later.
+   * Unlike `listSensors`, this subscribes.
+   */
+  async watchSensors(): Promise<SensorData[]> {
+    return this.watchAll();
   }
 
   /** List all sensors known to JMRI (does not subscribe to their changes) */

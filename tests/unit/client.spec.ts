@@ -1,6 +1,8 @@
 import { JmriClient } from '../../src/client';
 import { PowerState, LightState, SensorState } from '../../src/types/jmri-messages';
 import { ConnectionState } from '../../src/types/events';
+import { JmriCompatibilityError } from '../../src/core/compatibility';
+import { mockData } from '../../src/mocks/mock-data';
 
 // Mock WebSocket
 jest.mock('ws');
@@ -192,9 +194,6 @@ describe('JmriClient', () => {
       expect(typeof client.getRosterEntryByAddress).toBe('function');
     });
 
-    it('should have searchRoster method', () => {
-      expect(typeof client.searchRoster).toBe('function');
-    });
 
     it('should have getRosterGroups method', () => {
       expect(typeof client.getRosterGroups).toBe('function');
@@ -286,9 +285,6 @@ describe('JmriClient', () => {
       expect(typeof client.setThrottleFunction).toBe('function');
     });
 
-    it('should have emergencyStop method', () => {
-      expect(typeof client.emergencyStop).toBe('function');
-    });
 
     it('should have idleThrottle method', () => {
       expect(typeof client.idleThrottle).toBe('function');
@@ -363,7 +359,6 @@ describe('JmriClient', () => {
           interval: 15000,
           timeout: 3000
         },
-        messageQueueSize: 50,
         requestTimeout: 5000
       });
 
@@ -394,7 +389,16 @@ describe('JmriClient', () => {
       }
     });
 
-    it('should emit throttle:updated event after setThrottleFunction in mock mode', async () => {
+    it('lists power managers joined to the system connections in mock mode', async () => {
+      const managers = await mockClient.listPowerManagers();
+
+      expect(managers).toEqual([
+        expect.objectContaining({ prefix: 'D', default: true, connectionType: 'jmri.jmrix.dccpp.network.ConnectionConfig' })
+      ]);
+      expect(managers[0].powerCapable).toBeUndefined();
+    });
+
+    it('should emit throttle:updated event once JMRI confirms setThrottleFunction in mock mode', async () => {
       const throttleId = await mockClient.acquireThrottle({ address: 3 });
 
       const eventPromise = new Promise((resolve) => {
@@ -406,13 +410,13 @@ describe('JmriClient', () => {
       await mockClient.setThrottleFunction(throttleId, 'F0', true);
 
       const result = await eventPromise;
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         id: throttleId,
         data: { F0: true }
       });
     });
 
-    it('should emit throttle:updated event after setThrottleSpeed in mock mode', async () => {
+    it('should emit throttle:updated event once JMRI confirms setThrottleSpeed in mock mode', async () => {
       const throttleId = await mockClient.acquireThrottle({ address: 3 });
 
       const eventPromise = new Promise((resolve) => {
@@ -424,13 +428,13 @@ describe('JmriClient', () => {
       await mockClient.setThrottleSpeed(throttleId, 0.5);
 
       const result = await eventPromise;
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         id: throttleId,
         data: { speed: 0.5 }
       });
     });
 
-    it('should emit throttle:updated event after setThrottleDirection in mock mode', async () => {
+    it('should emit throttle:updated event once JMRI confirms setThrottleDirection in mock mode', async () => {
       const throttleId = await mockClient.acquireThrottle({ address: 3 });
 
       const eventPromise = new Promise((resolve) => {
@@ -442,10 +446,198 @@ describe('JmriClient', () => {
       await mockClient.setThrottleDirection(throttleId, false);
 
       const result = await eventPromise;
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         id: throttleId,
         data: { forward: false }
       });
     });
+  });
+});
+
+describe('JmriClient version compatibility', () => {
+  const makeClient = (options: Record<string, unknown> = {}) =>
+    new JmriClient({ autoConnect: false, heartbeat: { enabled: false }, mock: { enabled: true, responseDelay: 0 }, ...options });
+  const hello = (JMRI: string) => ({ JMRI, json: '5.6.0', version: 'v5', heartbeat: 13500, railroad: 'R', node: 'n', activeProfile: null });
+
+  it('reports the server and a supported result after connecting in mock mode', async () => {
+    const client = makeClient();
+    const results: any[] = [];
+    client.on('compatibility', (r: any) => results.push(r));
+    expect(client.getServerInfo()).toBeUndefined();
+    expect(client.getCompatibility()).toBeUndefined();
+
+    await client.connect();
+
+    expect(client.getServerInfo()?.JMRI).toBe('5.19.2');
+    expect(client.getCompatibility()?.status).toBe('supported');
+    expect(results).toHaveLength(1);
+    await client.disconnect();
+  });
+
+  it('only warns by default when the server is below the minimum', async () => {
+    const client = makeClient();
+    const errors: Error[] = [];
+    client.on('error', (e: Error) => errors.push(e));
+    const results: any[] = [];
+    client.on('compatibility', (r: any) => results.push(r));
+    await client.connect();
+
+    (client as any).wsClient.emit('hello', hello('5.15.7'));
+
+    expect(results.at(-1)).toMatchObject({ status: 'below-minimum', serverVersion: '5.15.7' });
+    expect(client.getCompatibility()?.status).toBe('below-minimum');
+    expect(errors).toEqual([]);
+    expect(client.isConnected()).toBe(true);
+    await client.disconnect();
+  });
+
+  it('with strictVersion, errors and disconnects below the minimum', async () => {
+    const client = makeClient({ strictVersion: true });
+    const errors: Error[] = [];
+    client.on('error', (e: Error) => errors.push(e));
+    await client.connect();
+    expect(errors).toEqual([]);
+
+    (client as any).wsClient.emit('hello', hello('5.15.7'));
+    for (let i = 0; i < 50 && client.isConnected(); i++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+    }
+
+    expect(errors).toHaveLength(1);
+    expect(errors[0]).toBeInstanceOf(JmriCompatibilityError);
+    expect((errors[0] as JmriCompatibilityError).result.status).toBe('below-minimum');
+    expect(client.isConnected()).toBe(false);
+  });
+
+  describe('with strictVersion and a server below the minimum', () => {
+    const original = mockData.hello.JMRI;
+    beforeEach(() => { mockData.hello.JMRI = '5.15.7plus+spitfire+20260609T0508Z+Rd84e64c3500'; });
+    afterEach(() => { mockData.hello.JMRI = original; });
+
+    it('connect() rejects with JmriCompatibilityError, announces it once, and disconnects', async () => {
+      const client = makeClient({ strictVersion: true });
+      const errors: Error[] = [];
+      client.on('error', (e: Error) => errors.push(e));
+
+      await expect(client.connect()).rejects.toBeInstanceOf(JmriCompatibilityError);
+      for (let i = 0; i < 50 && client.isConnected(); i++) {
+        await new Promise(resolve => setTimeout(resolve, 20));
+      }
+
+      expect(errors).toHaveLength(1);
+      expect(errors[0]).toBeInstanceOf(JmriCompatibilityError);
+      expect(client.getCompatibility()?.status).toBe('below-minimum');
+      expect(client.isConnected()).toBe(false);
+    });
+
+    it('does not reject connect() unless strictVersion is on', async () => {
+      const client = makeClient();
+      await expect(client.connect()).resolves.toBeUndefined();
+      expect(client.getCompatibility()?.status).toBe('below-minimum');
+      await client.disconnect();
+    });
+  });
+
+  it('with strictVersion, still accepts a supported or newer server', async () => {
+    const client = makeClient({ strictVersion: true });
+    const errors: Error[] = [];
+    client.on('error', (e: Error) => errors.push(e));
+    await client.connect();
+
+    (client as any).wsClient.emit('hello', hello('5.20'));
+
+    expect(client.getCompatibility()?.status).toBe('newer-than-tested');
+    expect(errors).toEqual([]);
+    expect(client.isConnected()).toBe(true);
+    await client.disconnect();
+  });
+
+  it('checks again on a later hello, as after a reconnect to a different server', async () => {
+    const client = makeClient();
+    await client.connect();
+
+    (client as any).wsClient.emit('hello', hello('5.18'));
+    expect(client.getCompatibility()?.status).toBe('below-minimum');
+    (client as any).wsClient.emit('hello', hello('5.19.2+R4a5b5e49'));
+    expect(client.getCompatibility()?.status).toBe('supported');
+    await client.disconnect();
+  });
+});
+
+describe('JmriClient roster icon URLs', () => {
+  const make = (extra = {}) => new JmriClient({ host: 'jmri.local', port: 12080, autoConnect: false, ...extra });
+
+  it('builds the URL from the entry icon path', () => {
+    expect(make().getRosterIconUrl({ icon: '/roster/CSX754/icon' }))
+      .toBe('http://jmri.local:12080/roster/CSX754/icon');
+  });
+
+  it('asks for a scaled icon with maxHeight', () => {
+    expect(make().getRosterIconUrl({ icon: '/roster/CSX754/icon' }, { maxHeight: 200 }))
+      .toBe('http://jmri.local:12080/roster/CSX754/icon?maxHeight=200');
+    expect(make().getRosterIconUrl({ icon: '/roster/A/icon?x=1' }, { maxHeight: 50 }))
+      .toBe('http://jmri.local:12080/roster/A/icon?x=1&maxHeight=50');
+  });
+
+  it('returns undefined for an entry without an icon', () => {
+    expect(make().getRosterIconUrl({ icon: null })).toBeUndefined();
+  });
+
+  it('uses https for wss', () => {
+    expect(make({ protocol: 'wss' }).getRosterIconUrl({ icon: '/roster/A/icon' })).toMatch(/^https:/);
+  });
+});
+
+describe('JmriClient ready event', () => {
+  it('fires after each hello that passes the compatibility check', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: { enabled: true, responseDelay: 0 } });
+    const order: string[] = [];
+    client.on('hello', () => order.push('hello'));
+    client.on('compatibility', () => order.push('compatibility'));
+    client.on('ready', () => order.push('ready'));
+
+    await client.connect();
+
+    expect(order).toEqual(['hello', 'compatibility', 'ready']);
+    await client.disconnect();
+  });
+
+  it('does not fire when strictVersion rejects the server', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, strictVersion: true, mock: { enabled: true, responseDelay: 0 } });
+    client.on('error', () => {});
+    const ready = jest.fn();
+    client.on('ready', ready);
+    await client.connect();
+
+    (client as any).wsClient.emit('hello', { JMRI: '5.15.7', json: '5.0.0', version: 'v5', node: 'n', railroad: 'r', activeProfile: 'p' });
+
+    expect(ready).toHaveBeenCalledTimes(1); // from the mock's own supported hello only
+  });
+});
+
+describe('JmriClient notifications', () => {
+  it('emits the messages JMRI sends on its own', () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: { enabled: true, responseDelay: 0 } });
+    const seen: any[] = [];
+    client.on('notification', n => seen.push(n));
+
+    (client as any).wsClient.emit('update', { type: 'message', data: { message: 'Show stopped', type: 'warning', context: null, locale: 'en' } });
+    (client as any).wsClient.emit('update', { type: 'sensor', data: { name: 'IS1', state: 2 } });
+
+    expect(seen).toEqual([{ message: 'Show stopped', type: 'warning', context: null, locale: 'en' }]);
+  });
+});
+
+describe('JmriClient error forwarding', () => {
+  it('passes on errors from every manager, including throttle and power', () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: { enabled: true, responseDelay: 0 } });
+    const errors: string[] = [];
+    client.on('error', e => errors.push(e.message));
+
+    (client as any).throttleManager.emit('error', new Error('throttle'));
+    (client as any).powerManager.emit('error', new Error('power'));
+    (client as any).memoryManager.emit('error', new Error('memory'));
+
+    expect(errors).toEqual(['throttle', 'power', 'memory']);
   });
 });

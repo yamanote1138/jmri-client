@@ -1,0 +1,60 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/throttle/throttle-server.json",
+    "title": "jmri-json-throttle-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"throttle\"",
+    "properties": {
+        "address": {
+            "type": "integer",
+            "description": "DCC Address of the throttle"
+        },
+        "prefix": {
+            "type": "string",
+            "description": "System prefix of the connection handling this throttle"
+        },
+        "rosterEntry": {
+            "type": "string",
+            "description": "ID of RosterEntry for the throttle"
+        },
+        "speed": {
+            "type": "number",
+            "description": "Throttle speed"
+        },
+        "forward": {
+            "type": "boolean",
+            "description": "true if forward; false otherwise"
+        },
+        "speedSteps": {
+            "type": "integer",
+            "description": "Number of steps between idle and full throttle"
+        },
+        "clients": {
+            "type": "integer",
+            "description": "Number of clients attempting to control the throttle"
+        },
+        "name": {
+            "type": "string",
+            "description": "The identity of this throttle used for communications between JMRI server and client"
+        },
+        "throttle": {
+            "type": "string",
+            "description": "The identity of this throttle used for communications between JMRI server and client; deprecated in favor of \"name\""
+        },
+        "release": {
+            "type": "null",
+            "description": "Message indicates that this throttle has been released from this client"
+        }
+    },
+    "patternProperties": {
+        "^F([0-9]|[1-7][0-9]|8[0-4])$": {
+            "type": "boolean",
+            "description": "true if function on; false otherwise; the highest function available depends on the throttle's connection (F28 for most, F68 for LocoNet and DCC-EX, F84 for TMCC)"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "throttle",
+        "name"
+    ]
+}

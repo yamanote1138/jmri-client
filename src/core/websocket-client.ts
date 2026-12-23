@@ -5,14 +5,15 @@
 import { EventEmitter } from 'eventemitter3';
 import { createWebSocketAdapter, WebSocketAdapter } from './websocket-adapter.js';
 import { JmriClientOptions } from '../types/client-options.js';
-import { JmriMessage, AnyJmriMessage, GoodbyeMessage } from '../types/jmri-messages.js';
+import { JmriMessage } from '../types/jmri-messages.js';
 import { ConnectionState } from '../types/events.js';
 import { MessageIdGenerator } from '../utils/message-id.js';
-import { MessageQueue } from './message-queue.js';
+import { JmriError, JmriClientError } from '../types/errors.js';
+import type { RequestType, TypedRequest, TypedReply, ListType, ListElement, ListFilter } from '../types/protocol.js';
 import { ConnectionStateManager } from './connection-state-manager.js';
 import { HeartbeatManager } from './heartbeat-manager.js';
 import { ReconnectionManager } from './reconnection-manager.js';
-import { MockResponseManager } from '../mocks/index.js';
+import { MockResponseManager, MockWebSocketAdapter } from '../mocks/index.js';
 
 /**
  * Pending request tracking
@@ -36,16 +37,17 @@ export class WebSocketClient extends EventEmitter {
 
   // Sub-managers
   private messageIdGen: MessageIdGenerator;
-  private messageQueue: MessageQueue;
   private stateManager: ConnectionStateManager;
   private heartbeatManager: HeartbeatManager;
   private reconnectionManager: ReconnectionManager;
-  private mockManager?: MockResponseManager;
+  private mockServer?: MockResponseManager;
 
   // Request/response tracking
   private pendingRequests: Map<number, PendingRequest> = new Map();
 
   // Connection state
+  /** The connect() in progress, so a second call waits for it instead of returning early */
+  private connectAttempt: Promise<void> | undefined;
   private isManualDisconnect: boolean = false;
 
   constructor(options: JmriClientOptions) {
@@ -55,14 +57,13 @@ export class WebSocketClient extends EventEmitter {
 
     // Initialize sub-managers
     this.messageIdGen = new MessageIdGenerator();
-    this.messageQueue = new MessageQueue(options.messageQueueSize);
     this.stateManager = new ConnectionStateManager();
     this.heartbeatManager = new HeartbeatManager(options.heartbeat);
     this.reconnectionManager = new ReconnectionManager(options.reconnection);
 
-    // Initialize mock manager if mock mode is enabled
+    // Mock mode swaps the network socket for a mock JMRI; everything above the socket is unchanged
     if (options.mock.enabled) {
-      this.mockManager = new MockResponseManager({
+      this.mockServer = new MockResponseManager({
         responseDelay: options.mock.responseDelay
       });
     }
@@ -92,6 +93,7 @@ export class WebSocketClient extends EventEmitter {
     });
 
     this.reconnectionManager.on('maxAttemptsReached', (attempts: number) => {
+      this.stateManager.forceState(ConnectionState.DISCONNECTED);
       this.emit('reconnectionFailed', attempts);
     });
 
@@ -101,27 +103,40 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Connect to JMRI WebSocket server (or mock)
+   * Connect to JMRI WebSocket server (or the mock JMRI)
    */
   async connect(): Promise<void> {
-    if (this.stateManager.isConnected() || this.stateManager.isConnecting()) {
+    if (this.stateManager.isConnected()) {
       return;
+    }
+    // A connect that is already under way: wait for that one
+    if (this.stateManager.isConnecting() && this.connectAttempt) {
+      return this.connectAttempt;
     }
 
     this.isManualDisconnect = false;
     this.stateManager.transition(ConnectionState.CONNECTING);
 
-    // Mock mode - simulate connection
-    if (this.mockManager) {
-      return this.connectMock();
-    }
-
-    // Real WebSocket connection
-    return new Promise(async (resolve, reject) => {
+    const attempt = new Promise<void>(async (resolve, reject) => {
+      let opened = false;
       try {
-        this.ws = await createWebSocketAdapter(this.url);
+        const adapter = this.mockServer
+          ? new MockWebSocketAdapter(this.mockServer)
+          : await createWebSocketAdapter(this.url);
+
+        // disconnect() was called while the socket was being created
+        if (!this.stateManager.isConnecting()) {
+          adapter.close();
+          reject(new Error('Client disconnected'));
+          return;
+        }
+        this.ws = adapter;
 
         this.ws.on('open', () => {
+          if (!this.stateManager.isConnecting()) {
+            return;
+          }
+          opened = true;
           this.handleOpen();
           resolve();
         });
@@ -131,6 +146,10 @@ export class WebSocketClient extends EventEmitter {
         });
 
         this.ws.on('close', (code: number, reason: string) => {
+          // Closed before it ever opened (e.g. disconnect() during connect): settle the attempt
+          if (!opened) {
+            reject(new Error(`WebSocket closed before it opened (code: ${code})`));
+          }
           // If close happens during connection attempt, treat as connection failure
           if (this.stateManager.isConnecting()) {
             // Transition to disconnected state so reconnection can proceed
@@ -153,27 +172,17 @@ export class WebSocketClient extends EventEmitter {
           }
         });
       } catch (error) {
-        this.stateManager.transition(ConnectionState.DISCONNECTED);
+        if (!this.stateManager.isDisconnected()) {
+          this.stateManager.transition(ConnectionState.DISCONNECTED);
+        }
         reject(error);
       }
     });
-  }
 
-  /**
-   * Simulate connection in mock mode
-   */
-  private async connectMock(): Promise<void> {
-    // Simulate connection delay
-    await this.delay(10);
-
-    // Transition to connected state
-    this.handleOpen();
-
-    // Send hello message in mock mode
-    const helloResponse = await this.mockManager!.getMockResponse({ type: 'hello' });
-    if (helloResponse) {
-      this.processMessage(helloResponse as AnyJmriMessage);
-    }
+    this.connectAttempt = attempt;
+    const clear = () => { if (this.connectAttempt === attempt) this.connectAttempt = undefined; };
+    attempt.then(clear, clear);
+    return attempt;
   }
 
   /**
@@ -213,20 +222,13 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Send message to JMRI (or mock)
+   * Send message to JMRI
    */
   send(message: JmriMessage): void {
+    // Nothing is queued while disconnected: JMRI drops a client's throttles when its connection ends,
+    // so replaying old commands after a reconnect would be wrong
     if (!this.stateManager.isConnected()) {
-      // Queue message for later
-      this.messageQueue.enqueue(message);
-      return;
-    }
-
-    // Mock mode - send doesn't need to do anything
-    // Responses are generated in request()
-    if (this.mockManager) {
-      this.emit('message:sent', message);
-      return;
+      throw new JmriClientError('NOT_CONNECTED', 'Not connected to JMRI');
     }
 
     if (!this.ws) {
@@ -239,23 +241,38 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Send request and wait for response (or get mock response)
+   * List every object of a type. JMRI may answer with an array of `{type, data}` messages
+   * or a bare array; either way the element payloads are returned unwrapped.
+   * Filters (e.g. roster `group`) go in `data`, as the schemas specify. A filtered request is sent
+   * as `get`, not `list`: JMRI's roster `list` handler drops the request data (so it ignores every
+   * filter), while `get` honors them, and answers with the same array.
    */
-  async request<T = any>(message: JmriMessage, timeout?: number): Promise<T> {
-    // Mock mode - get response from mock manager
-    if (this.mockManager) {
-      const response = await this.mockManager.getMockResponse(message);
-      this.emit('message:sent', message);
-      if (response?.type === 'error') {
-        throw this.toJmriError(response);
-      }
-      if (response) {
-        this.processMessage(response as AnyJmriMessage, true);
-      }
-      return response as T;
-    }
+  async requestList<L extends ListType>(
+    listType: L,
+    ...args: [ListFilter<L>] extends [never] ? [timeout?: number] : [filter?: ListFilter<L>, timeout?: number]
+  ): Promise<ListElement<L>[]> {
+    const [filter, timeout] = (args.length > 1 || typeof args[0] === 'object' ? args : [undefined, args[0]]) as [object | undefined, number | undefined];
+    const message: JmriMessage = filter ? { type: listType, data: filter } : { type: listType, method: 'list' };
+    const response = await this.requestRaw<any>(message, timeout);
+    const raw = response?.data;
+    const entries: any[] = Array.isArray(raw) ? raw : raw ? [raw] : [];
+    return entries.map(e => e?.data ?? e);
+  }
 
-    // Real mode - send request and wait for response
+  /**
+   * Send a request and wait for JMRI's reply. Request and reply are typed from the
+   * JMRI schemas for the message `type`. For types without a schema, or to bypass
+   * checking deliberately, use `requestRaw`.
+   */
+  async request<K extends RequestType>(message: TypedRequest<K>, timeout?: number): Promise<TypedReply<K>> {
+    return this.requestRaw<TypedReply<K>>(message as JmriMessage, timeout);
+  }
+
+  /**
+   * Send an untyped request and wait for the reply.
+   * Escape hatch for message types the schemas don't cover; prefer `request`.
+   */
+  async requestRaw<T = any>(message: JmriMessage, timeout?: number): Promise<T> {
     // Assign message ID
     const id = this.messageIdGen.next();
     message.id = id;
@@ -321,12 +338,6 @@ export class WebSocketClient extends EventEmitter {
     if (this.options.heartbeat.enabled) {
       this.heartbeatManager.start(() => this.sendPing());
     }
-
-    // Flush queued messages
-    const queuedMessages = this.messageQueue.flush();
-    for (const message of queuedMessages) {
-      this.send(message);
-    }
   }
 
   /**
@@ -336,8 +347,8 @@ export class WebSocketClient extends EventEmitter {
     try {
       const parsed = JSON.parse(data);
       // JMRI answers some lists (e.g. systemConnections) with a bare array carrying the id on each element
-      const message: AnyJmriMessage = Array.isArray(parsed)
-        ? { type: 'list', data: parsed, id: parsed[0]?.id } as any
+      const message: JmriMessage = Array.isArray(parsed)
+        ? { type: 'list', data: parsed, id: parsed[0]?.id ?? this.oldestPendingListId() } as any
         : parsed;
       this.processMessage(message);
     } catch (error) {
@@ -346,9 +357,9 @@ export class WebSocketClient extends EventEmitter {
   }
 
   /**
-   * Process a parsed message (called by both real and mock mode)
+   * Process a parsed message
    */
-  private processMessage(message: AnyJmriMessage, isMockReply = false): void {
+  private processMessage(message: JmriMessage): void {
     this.emit('message:received', message);
 
     // Handle pong
@@ -395,19 +406,21 @@ export class WebSocketClient extends EventEmitter {
       }
     }
 
-    // A mock reply answers its request directly, so it isn't an unsolicited update
-    if (isMockReply) return;
-
     // Handle unsolicited updates (auto-subscriptions)
     this.emit('update', message);
   }
 
-  /** Turn a JMRI error message into an Error carrying JMRI's code */
-  private toJmriError(message: any): Error & { code?: number } {
-    const data = message?.data ?? {};
-    const error: Error & { code?: number } = new Error(data.message ?? `JMRI error ${data.code ?? 'unknown'}`);
-    error.code = data.code;
-    return error;
+  /** An empty bare array has no element to carry the request id, so it answers the oldest waiting list request */
+  private oldestPendingListId(): number | undefined {
+    for (const [id, pending] of this.pendingRequests) {
+      if (pending.isList) return id;
+    }
+    return undefined;
+  }
+
+  /** Turn a JMRI error message into a JmriError */
+  private toJmriError(message: any): JmriError {
+    return new JmriError(message?.data ?? {});
   }
 
   /**
@@ -426,7 +439,7 @@ export class WebSocketClient extends EventEmitter {
     this.emit('disconnected', reason || `Connection closed (code: ${code})`);
 
     // Reject all pending requests
-    this.rejectAllPendingRequests(new Error('Connection closed'));
+    this.rejectAllPendingRequests(new JmriClientError('CONNECTION_LOST', 'Connection closed while a request was waiting for JMRI'));
 
     // Attempt reconnection if not manual disconnect
     // Continue reconnecting if we were connected OR reconnection manager is already active
@@ -457,7 +470,7 @@ export class WebSocketClient extends EventEmitter {
    * Send goodbye message
    */
   private async sendGoodbye(): Promise<void> {
-    const message: GoodbyeMessage = { type: 'goodbye' };
+    const message: JmriMessage = { type: 'goodbye' };
     this.send(message);
     // Give it a moment to send
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -474,10 +487,4 @@ export class WebSocketClient extends EventEmitter {
     this.pendingRequests.clear();
   }
 
-  /**
-   * Delay helper
-   */
-  private delay(ms: number): Promise<void> {
-    return new Promise(resolve => setTimeout(resolve, ms));
-  }
 }

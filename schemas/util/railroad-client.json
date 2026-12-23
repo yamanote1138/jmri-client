@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/util/railroad-client.json",
+    "title": "jmri-json-railroad-client-message",
+    "type": "object",
+    "description": "Schema data object in message from client to JMRI for type \"railroad\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Railroad name the client wants to update on the server"
+        }
+    },
+    "additionalProperties": false
+}

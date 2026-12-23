@@ -5,7 +5,7 @@ import { LightState, LightData } from '../types/jmri-messages.js';
 import { NamedObjectManager } from './named-object-manager.js';
 
 /** Manages JMRI light state */
-export class LightManager extends NamedObjectManager<LightState, LightData> {
+export class LightManager extends NamedObjectManager<'light', LightState> {
   constructor(client: WebSocketClient) {
     super(client, 'light', 'light:changed', LightState.UNKNOWN);
   }
@@ -28,6 +28,15 @@ export class LightManager extends NamedObjectManager<LightState, LightData> {
   /** Turn a light off */
   async turnOffLight(name: string): Promise<void> {
     return this.setLight(name, LightState.OFF);
+  }
+
+  /**
+   * List all lights known to JMRI and watch every one: JMRI then sends their changes, and they
+   * are fetched again after a reconnect. Call it again to pick up lights added later.
+   * Unlike `listLights`, this subscribes.
+   */
+  async watchLights(): Promise<LightData[]> {
+    return this.watchAll();
   }
 
   /** List all lights known to JMRI (does not subscribe to their changes) */

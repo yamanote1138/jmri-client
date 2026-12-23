@@ -12,13 +12,13 @@ WebSocket client for [JMRI](http://jmri.sourceforge.net/) with real-time updates
 
 - ✅ **WebSocket-based** - Real-time bidirectional communication
 - ✅ **Event-driven** - Subscribe to power changes, throttle updates, and more
-- ✅ **Layout objects** - Turnouts, lights, and sensors (get, set, list, and live change events)
-- ✅ **Full Throttle Control** - Speed (0.0-1.0), direction, and functions (F0-F68)
+- ✅ **Layout objects** - Turnouts, lights, sensors, routes and memories (get, set, list, watch, and live change events)
+- ✅ **Full Throttle Control** - Speed (0.0-1.0), direction, and functions (F0-F84)
 - ✅ **Browser & Node.js** - Works in browsers and Node.js with auto-detection
 - ✅ **Mock Mode** - Test and demo without JMRI hardware
 - ✅ **Auto-reconnection** - Exponential backoff with jitter
 - ✅ **Heartbeat monitoring** - Automatic ping/pong keepalive
-- ✅ **TypeScript** - Full type definitions included
+- ✅ **TypeScript** - Requests and replies typed from JMRI's own JSON schemas
 - ✅ **Dual module support** - ESM and CommonJS
 - ✅ **Multi-connection** - Target specific hardware connections by prefix when multiple are configured
 - ✅ **Extensible** - Subclass `JmriClient` to add support for additional JMRI object types
@@ -29,16 +29,20 @@ WebSocket client for [JMRI](http://jmri.sourceforge.net/) with real-time updates
 npm install jmri-client
 ```
 
-**Requirements:** Node.js 22+ · JMRI 5.0 or later (5.16+ recommended)
+**Requirements:** Node.js 22+ · JMRI 5.19 or later
 
-| JMRI version | Status |
-|---|---|
-| 5.16 | Latest production release. Recommended. |
-| 5.17.3+ | Test releases. Supported. Includes the throttle race fix below. |
-| 5.15.7+ | Required for `getSystemConnections()` and per-connection power/throttle prefixes |
-| 5.0+ | Everything else works |
+### Which version for which JMRI
 
-> Acquiring multiple throttles concurrently (e.g. without awaiting each `acquireThrottle()` call before starting the next) can return the wrong locomotive address on JMRI versions before 5.17.3, including the 5.16 production release, due to a race in JMRI's JSON throttle handling. It's fixed in the 5.17.3 test release and should land in the next production release. Sequential acquisition (the pattern used throughout this library's docs) is unaffected on any JMRI 5.x version.
+jmri-client's version is its own; it does not track JMRI's. Version 6 is built from JMRI's JSON schemas, which JMRI completed in 5.19.
+
+| jmri-client | JMRI | Notes |
+|---|---|---|
+| 6.x | 5.19 and later (tested against 5.19.2) | Every request and reply is typed from JMRI's schemas |
+| 5.x | 5.0 and later (5.16+ recommended) | Hand-written types |
+
+The client checks JMRI's version when it connects. A JMRI below the minimum, or newer than the version the schemas came from, produces a `compatibility` event (with `strictVersion: true`, a too-old JMRI is an error, `connect()` rejects, and the client disconnects). See [Server Info and Compatibility](docs/API.md#server-info-and-compatibility). The minimum and the schema version are exported as `MINIMUM_JMRI_VERSION` and `TESTED_JMRI_VERSION`.
+
+> Upgrading from 5.x? See the [Migration Guide](docs/MIGRATION.md#v5x-to-v60).
 
 ## Quick Start
 
@@ -79,7 +83,7 @@ await client.disconnect();
 - **[Browser Usage](docs/BROWSER.md)** - Using jmri-client in web browsers
 - **[Examples](docs/EXAMPLES.md)** - Common usage patterns
 - **[Mock Mode](docs/MOCK_MODE.md)** - Testing without hardware
-- **[Migration Guide](docs/MIGRATION.md)** - Upgrading from v2.x
+- **[Migration Guide](docs/MIGRATION.md)** - Upgrading between versions
 - **[Troubleshooting](docs/TROUBLESHOOTING.md)** - Common issues and solutions
 
 ## Key Concepts
@@ -138,29 +142,29 @@ When no prefix is supplied the command routes to JMRI's default connection manag
 ```typescript
 import { JmriClient } from 'jmri-client';
 import type { PartialClientOptions } from 'jmri-client';
+import type { EventEmitter } from 'eventemitter3';
 
 class MyExtendedClient extends JmriClient {
   constructor(options?: PartialClientOptions) {
     super(options);
 
-    // this.wsClient is available — use it to send/receive JMRI JSON messages
+    // this.wsClient is available — use it to send/receive JMRI JSON messages.
+    // Events are typed, so emit your own through an untyped view of the emitter.
     this.wsClient.on('update', (message: any) => {
       if (message.type === 'block') {
-        this.emit('block:changed', message.data.name, message.data.state);
+        (this as unknown as EventEmitter).emit('block:changed', message.data.name, message.data.state);
       }
     });
   }
 
   async listBlocks() {
-    const response = await this.wsClient.request({ type: 'block', method: 'list' });
-    return Array.isArray(response?.data)
-      ? response.data.map((r: any) => r.data ?? r)
-      : [];
+    const response = await this.wsClient.requestRaw({ type: 'block', method: 'list' });
+    return Array.isArray(response?.data) ? response.data.map((r: any) => r.data ?? r) : [];
   }
 }
 ```
 
-`WebSocketClient` is also exported for direct use if you need it. See its `send()`, `request()`, and `on('update', ...)` API for low-level messaging.
+`this.wsClient.request()` is typed from JMRI's JSON schemas (the types are exported as `ServerMessageData` and `ClientMessageData`), and `requestList()` covers the list types the client knows. `requestRaw()` is the untyped escape hatch for everything else, as in the example above.
 
 ## Testing
 

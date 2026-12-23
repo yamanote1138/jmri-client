@@ -1,5 +1,67 @@
 # Migration Guide
 
+## v5.x to v6.0
+
+Version 6 is built on JMRI's JSON schemas. It needs **JMRI 5.19 or later** (see the compatibility table in the README), and several things changed shape. Everything below is a breaking change.
+
+### Requirements
+
+- JMRI 5.19+. The client reads JMRI's version from its greeting and emits `compatibility`; with `strictVersion: true` it disconnects from older versions, and `connect()` rejects with a `JmriCompatibilityError`.
+
+### Roster
+
+- `getRoster()`, `getRosterEntryByName()`, `getRosterEntryByAddress()` and `getRosterEntriesByGroup()` return the entries themselves (`RosterEntry`). v5 returned `{ type, data, id }` wrappers: replace `entry.data.name` with `entry.name`.
+- Roster entries are JMRI's objects: `address` is a string, `functionKeys` an array of `{ name, label, lockable, ... }`, `icon` a path or `null`.
+- `getRosterEntriesByGroup()` now actually filters. (JMRI's roster `list` ignores its filters; the client asks with `get`, which JMRI honours.)
+- Removed: `searchRoster()`, `getCachedRoster()`, `clearCache()`. The roster is no longer cached, and lookups by name or address are done by JMRI.
+- New: `getRosterIconUrl(entry, { maxHeight })`.
+
+### System connections
+
+- `SystemConnectionData` is now `SystemConnection`; `name` and `prefix` can be `null`.
+
+### Throttles
+
+- State follows JMRI. The throttle is created from JMRI's reply to the acquire (speed, direction, functions), and `setThrottleSpeed`, `setThrottleDirection` and `setThrottleFunction` no longer change state or emit `throttle:updated` themselves: the event arrives when JMRI confirms. The payload is JMRI's message (`Partial<ThrottleServer>`, so it also carries `name` and `throttle`), and speeds are JMRI's normalised values.
+- Function keys are `F0` to `F84`.
+- Acquiring an address you already hold returns the existing throttle. New: `getThrottleByAddress(address, prefix?)`.
+- After a disconnect the client drops its throttles and emits `throttle:lost` for each. JMRI has released them, so acquire again after reconnecting.
+- `releaseThrottle(id, { brakeMs })` and `releaseAllThrottles({ brakeMs })` can slow the locomotive to a stop first.
+- Removed `emergencyStop()`: it was the same as `idleThrottle()` (speed 0), and JMRI's JSON throttle has no separate emergency stop.
+- Unknown-throttle, bad-speed and bad-function-key errors are `JmriClientError` (with a `code`) instead of plain `Error`.
+
+### Power
+
+- `setPower()`, `powerOn()` and `powerOff()` resolve with the state JMRI reports (a command station may say `UNKNOWN` until it confirms) instead of `void`.
+- `power:changed` is `(state, prefix?)`. State is kept for each connection.
+
+### Connection
+
+- Nothing is queued while disconnected. Sending when not connected throws `JmriClientError` (`NOT_CONNECTED`); requests reject. The `messageQueueSize` option is gone.
+- New events: `hello`, `compatibility`, `ready`. Do your initial reads in `ready` (it fires after every connect and reconnect), not `connected`.
+- New: `getServerInfo()`, `getCompatibility()`, the `strictVersion` option.
+
+### New in v6
+
+- `watchSensors()`, `watchTurnouts()`, `watchLights()`: list and subscribe to every object. `list...` never subscribed, so a client that only listed saw no changes made by anything else.
+- Routes (`getRoute`, `activateRoute`, `toggleRoute`, `listRoutes`, `watchRoutes`, `route:changed`) and memories (`getMemory`, `setMemory`, `listMemories`, `watchMemories`, `memory:changed`).
+- `notification` event for messages JMRI sends on its own.
+- Typed events: `client.on(...)` checks the event name and its arguments.
+
+### Errors and types
+
+- A request JMRI refuses rejects with `JmriError` (`code`, and for delete conflicts `conflict` and `forceDelete`).
+- Removed the hand-written `ThrottleMessage`, `RosterMessage`, `TurnoutMessage`, `LightMessage`, `SensorMessage`, `PowerMessage`, `AnyJmriMessage`, `HelloMessage` and the other wire interfaces. Use `ServerMessageData`, `ClientMessageData` and the `RosterEntry`, `TurnoutData`, `LightData`, `SensorData`, `SystemConnection` aliases.
+- `WebSocketClient` is no longer exported. Subclasses of `JmriClient` use `this.wsClient`: `request()` is typed from the schemas (and no longer accepts untyped messages), `requestList()` unwraps lists, and `requestRaw()` is the untyped escape hatch.
+- `LightState.INCONSISTENT` (8) was added to match JMRI.
+
+### Mock mode
+
+- Mock mode now replaces only the network socket, so it runs through the same code as a real connection. A mock client must `connect()` before it answers requests, `disconnected` fires on disconnect, and throttle commands are confirmed like JMRI does.
+- `mockData` changed: its `list` arrays hold the payloads themselves, replies use JMRI's wire formats (`{ type: 'list' }`), and an unknown turnout or light is a 404 `JmriError`.
+
+---
+
 ## v4.x to v5.0
 
 ### Breaking Changes
@@ -118,7 +180,7 @@ await client.setThrottleSpeed(throttleId, 0.5);
 // Control direction
 await client.setThrottleDirection(throttleId, true);  // forward
 
-// Control functions F0-F28
+// Control functions (F0 to F84, as many as the locomotive's connection supports)
 await client.setThrottleFunction(throttleId, 'F0', true);
 
 // Release when done

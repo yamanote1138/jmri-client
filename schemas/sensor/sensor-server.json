@@ -1,0 +1,54 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/sensor/sensor-server.json",
+    "title": "jmri-json-sensor-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"sensor\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "System name of the sensor"
+        },
+        "userName": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "User name of the sensor"
+        },
+        "comment": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "Comment for the sensor"
+        },
+        "properties": {
+            "description": "NamedBean properties of the sensor",
+            "$ref": "../schema/namedBean-common.json#/$defs/namedBeanProperties"
+        },
+        "inverted": {
+            "type": "boolean",
+            "description": "true if sensor is inverted; false otherwise"
+        },
+        "state": {
+            "type": "integer",
+            "description": "The state of the sensor",
+            "enum": [
+                0,
+                2,
+                4,
+                8
+            ]
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "userName",
+        "comment",
+        "inverted",
+        "state",
+        "properties"
+    ]
+}

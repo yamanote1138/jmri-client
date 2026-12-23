@@ -105,8 +105,9 @@ class NodeWebSocketAdapter extends EventEmitter implements WebSocketAdapter {
       this.emit('error', error);
     });
 
-    this.ws.on('close', (code: number, reason: string) => {
-      this.emit('close', code, reason);
+    this.ws.on('close', (code: number, reason: Buffer | string) => {
+      // `ws` reports the close reason as a Buffer
+      this.emit('close', code, reason.toString());
     });
   }
 
