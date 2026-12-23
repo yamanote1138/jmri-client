@@ -109,8 +109,7 @@ describe('JmriClient v3 Constructor', () => {
       expect(() => {
         new JmriClient({
           host: 'localhost',
-          autoConnect: false,
-          messageQueueSize: 200
+          autoConnect: false
         });
       }).not.toThrow();
     });

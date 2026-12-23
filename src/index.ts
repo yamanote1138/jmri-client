@@ -1,10 +1,9 @@
 /**
- * jmri-client v3.0
+ * jmri-client
  * WebSocket client for JMRI with real-time updates and throttle control
  */
 
 export { JmriClient } from './client.js';
-export { WebSocketClient } from './core/websocket-client.js';
 export { JmriError, JmriClientError } from './types/errors.js';
 export type { JmriClientErrorCode } from './types/errors.js';
 export { JmriCompatibilityError, checkCompatibility, parseJmriVersion, MINIMUM_JMRI_VERSION, TESTED_JMRI_VERSION } from './core/compatibility.js';
@@ -36,7 +35,6 @@ export {
   LightData,
   SensorData,
   JmriMessage,
-  PowerMessage,
 
   // Event types
   ConnectionState,

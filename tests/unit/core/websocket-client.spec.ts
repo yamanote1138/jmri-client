@@ -7,6 +7,13 @@ describe('WebSocketClient response matching', () => {
 
   beforeEach(() => {
     client = new WebSocketClient(mergeOptions({ autoConnect: false, heartbeat: { enabled: false } }));
+    jest.spyOn(client as any, 'send').mockImplementation(() => {});
+  });
+
+  it('refuses to send while disconnected, instead of queueing for later', () => {
+    const real = new WebSocketClient(mergeOptions({ autoConnect: false, heartbeat: { enabled: false } }));
+    expect(() => real.send({ type: 'throttle', data: { throttle: 'X', speed: 0.5 } }))
+      .toThrow(expect.objectContaining({ name: 'JmriClientError', code: 'NOT_CONNECTED' }));
   });
 
   it('resolves a request answered with a bare array (as JMRI does for systemConnections)', async () => {

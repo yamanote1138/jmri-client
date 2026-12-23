@@ -270,13 +270,6 @@ export class JmriClient extends EventEmitter {
   }
 
   /**
-   * Search roster by partial name match
-   */
-  async searchRoster(query: string): Promise<RosterEntry[]> {
-    return this.rosterManager.searchRoster(query);
-  }
-
-  /**
    * Get all roster groups
    */
   async getRosterGroups(): Promise<RosterGroup[]> {
@@ -501,13 +494,6 @@ export class JmriClient extends EventEmitter {
     value: boolean
   ): Promise<void> {
     return this.throttleManager.setFunction(throttleId, functionKey, value);
-  }
-
-  /**
-   * Emergency stop for a throttle (speed to 0)
-   */
-  async emergencyStop(throttleId: string): Promise<void> {
-    return this.throttleManager.emergencyStop(throttleId);
   }
 
   /**

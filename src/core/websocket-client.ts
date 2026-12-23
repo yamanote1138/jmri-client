@@ -5,12 +5,11 @@
 import { EventEmitter } from 'eventemitter3';
 import { createWebSocketAdapter, WebSocketAdapter } from './websocket-adapter.js';
 import { JmriClientOptions } from '../types/client-options.js';
-import { JmriMessage, GoodbyeMessage } from '../types/jmri-messages.js';
+import { JmriMessage } from '../types/jmri-messages.js';
 import { ConnectionState } from '../types/events.js';
 import { MessageIdGenerator } from '../utils/message-id.js';
-import { JmriError } from '../types/errors.js';
+import { JmriError, JmriClientError } from '../types/errors.js';
 import type { RequestType, TypedRequest, TypedReply, ListType, ListElement, ListFilter } from '../types/protocol.js';
-import { MessageQueue } from './message-queue.js';
 import { ConnectionStateManager } from './connection-state-manager.js';
 import { HeartbeatManager } from './heartbeat-manager.js';
 import { ReconnectionManager } from './reconnection-manager.js';
@@ -38,7 +37,6 @@ export class WebSocketClient extends EventEmitter {
 
   // Sub-managers
   private messageIdGen: MessageIdGenerator;
-  private messageQueue: MessageQueue;
   private stateManager: ConnectionStateManager;
   private heartbeatManager: HeartbeatManager;
   private reconnectionManager: ReconnectionManager;
@@ -57,7 +55,6 @@ export class WebSocketClient extends EventEmitter {
 
     // Initialize sub-managers
     this.messageIdGen = new MessageIdGenerator();
-    this.messageQueue = new MessageQueue(options.messageQueueSize);
     this.stateManager = new ConnectionStateManager();
     this.heartbeatManager = new HeartbeatManager(options.heartbeat);
     this.reconnectionManager = new ReconnectionManager(options.reconnection);
@@ -197,10 +194,10 @@ export class WebSocketClient extends EventEmitter {
    * Send message to JMRI
    */
   send(message: JmriMessage): void {
+    // Nothing is queued while disconnected: JMRI drops a client's throttles when its connection ends,
+    // so replaying old commands after a reconnect would be wrong
     if (!this.stateManager.isConnected()) {
-      // Queue message for later
-      this.messageQueue.enqueue(message);
-      return;
+      throw new JmriClientError('NOT_CONNECTED', 'Not connected to JMRI');
     }
 
     if (!this.ws) {
@@ -309,12 +306,6 @@ export class WebSocketClient extends EventEmitter {
     // Start heartbeat
     if (this.options.heartbeat.enabled) {
       this.heartbeatManager.start(() => this.sendPing());
-    }
-
-    // Flush queued messages
-    const queuedMessages = this.messageQueue.flush();
-    for (const message of queuedMessages) {
-      this.send(message);
     }
   }
 
@@ -440,7 +431,7 @@ export class WebSocketClient extends EventEmitter {
    * Send goodbye message
    */
   private async sendGoodbye(): Promise<void> {
-    const message: GoodbyeMessage = { type: 'goodbye' };
+    const message: JmriMessage = { type: 'goodbye' };
     this.send(message);
     // Give it a moment to send
     await new Promise(resolve => setTimeout(resolve, 100));

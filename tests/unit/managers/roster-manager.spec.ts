@@ -48,158 +48,61 @@ describe('RosterManager', () => {
       expect(mockClient.requestList).toHaveBeenCalledWith('roster');
     });
 
-    it('should cache roster entries', async () => {
-      mockClient.requestList.mockResolvedValue(mockRosterData);
-
-      await rosterManager.getRoster();
-
-      expect(rosterManager.getCachedRoster()).toHaveLength(3);
-    });
-
-    it('should replace the cache on refresh rather than accumulate', async () => {
+    it('should ask JMRI every time rather than serve a cache', async () => {
       mockClient.requestList.mockResolvedValueOnce(mockRosterData);
-      await rosterManager.getRoster();
       mockClient.requestList.mockResolvedValueOnce([mockRosterData[0]]);
-      await rosterManager.getRoster();
 
-      expect(rosterManager.getCachedRoster().map(e => e.name)).toEqual(['Big Boy']);
+      expect(await rosterManager.getRoster()).toHaveLength(3);
+      expect(await rosterManager.getRoster()).toHaveLength(1);
     });
   });
 
   describe('getRosterEntryByName', () => {
-    beforeEach(async () => {
-      mockClient.requestList.mockResolvedValue(mockRosterData);
-      await rosterManager.getRoster();
+    it('asks JMRI for the name and returns the match', async () => {
+      mockClient.requestList.mockResolvedValue([mockRosterData[1]]);
+
+      expect((await rosterManager.getRosterEntryByName('Diesel'))?.name).toBe('Diesel');
+      expect(mockClient.requestList).toHaveBeenCalledWith('roster', { name: 'Diesel' });
     });
 
-    it('should return entry by exact name', async () => {
-      const found = await rosterManager.getRosterEntryByName('Big Boy');
+    it('returns undefined when nothing matches', async () => {
+      mockClient.requestList.mockResolvedValue([]);
 
-      expect(found?.name).toBe('Big Boy');
-      expect(found?.address).toBe('3985');
-    });
-
-    it('should return undefined for non-existent name', async () => {
       expect(await rosterManager.getRosterEntryByName('NonExistent')).toBeUndefined();
-    });
-
-    it('should fetch roster if cache is empty', async () => {
-      const freshManager = new RosterManager(mockClient);
-      mockClient.requestList.mockClear();
-      mockClient.requestList.mockResolvedValue(mockRosterData);
-
-      const found = await freshManager.getRosterEntryByName('Diesel');
-
-      expect(found).toBeDefined();
-      expect(mockClient.requestList).toHaveBeenCalledTimes(1);
     });
   });
 
   describe('getRosterEntryByAddress', () => {
-    beforeEach(async () => {
-      mockClient.requestList.mockResolvedValue(mockRosterData);
-      await rosterManager.getRoster();
-    });
+    it('sends the address as a string, from a number or a string', async () => {
+      mockClient.requestList.mockResolvedValue([mockRosterData[2]]);
 
-    it('should return entry by address string', async () => {
-      expect((await rosterManager.getRosterEntryByAddress('754'))?.name).toBe('Diesel');
-    });
-
-    it('should return entry by address number', async () => {
       expect((await rosterManager.getRosterEntryByAddress(10))?.name).toBe('Switcher');
+      expect(mockClient.requestList).toHaveBeenCalledWith('roster', { address: '10' });
+
+      await rosterManager.getRosterEntryByAddress('754');
+      expect(mockClient.requestList).toHaveBeenLastCalledWith('roster', { address: '754' });
     });
 
-    it('should return undefined for non-existent address', async () => {
+    it('returns undefined when nothing matches', async () => {
+      mockClient.requestList.mockResolvedValue([]);
+
       expect(await rosterManager.getRosterEntryByAddress(9999)).toBeUndefined();
     });
   });
 
-  describe('searchRoster', () => {
-    beforeEach(async () => {
-      mockClient.requestList.mockResolvedValue(mockRosterData);
-      await rosterManager.getRoster();
-    });
+  describe('groups', () => {
+    it('lists roster groups', async () => {
+      mockClient.requestList.mockResolvedValue([{ name: 'locos', length: 3 }]);
 
-    it('should search by partial name match', async () => {
-      expect((await rosterManager.searchRoster('Big')).map(e => e.name)).toEqual(['Big Boy']);
-    });
-
-    it('should search by address', async () => {
-      expect((await rosterManager.searchRoster('754')).map(e => e.name)).toEqual(['Diesel']);
-    });
-
-    it('should search by road', async () => {
-      expect((await rosterManager.searchRoster('UP')).map(e => e.name)).toEqual(['Big Boy']);
-    });
-
-    it('should be case insensitive', async () => {
-      expect((await rosterManager.searchRoster('big boy')).map(e => e.name)).toEqual(['Big Boy']);
-    });
-
-    it('should return multiple matches', async () => {
-      expect((await rosterManager.searchRoster('e')).length).toBeGreaterThan(1);
-    });
-
-    it('should return empty array for no matches', async () => {
-      expect(await rosterManager.searchRoster('zzz')).toEqual([]);
-    });
-  });
-
-  describe('getCachedRoster', () => {
-    it('should return empty array when cache is empty', () => {
-      expect(rosterManager.getCachedRoster()).toEqual([]);
-    });
-
-    it('should return cached entries without network request', async () => {
-      mockClient.requestList.mockResolvedValue(mockRosterData);
-      await rosterManager.getRoster();
-      mockClient.requestList.mockClear();
-
-      expect(rosterManager.getCachedRoster()).toHaveLength(3);
-      expect(mockClient.requestList).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('clearCache', () => {
-    it('should clear cached roster entries', async () => {
-      mockClient.requestList.mockResolvedValue(mockRosterData);
-      await rosterManager.getRoster();
-      expect(rosterManager.getCachedRoster()).toHaveLength(3);
-
-      rosterManager.clearCache();
-
-      expect(rosterManager.getCachedRoster()).toEqual([]);
-    });
-  });
-
-  describe('getRosterGroups', () => {
-    it('should fetch and return all roster groups', async () => {
-      mockClient.requestList.mockResolvedValue([
-        { name: 'locos', length: 3 },
-        { name: 'trams', length: 2 }
-      ]);
-
-      const groups = await rosterManager.getRosterGroups();
-
-      expect(groups.map(g => [g.name, g.length])).toEqual([['locos', 3], ['trams', 2]]);
+      expect(await rosterManager.getRosterGroups()).toEqual([{ name: 'locos', length: 3 }]);
       expect(mockClient.requestList).toHaveBeenCalledWith('rosterGroup');
     });
-  });
 
-  describe('getRosterEntriesByGroup', () => {
-    it('should ask JMRI to filter by group', async () => {
-      mockClient.requestList.mockResolvedValue([mockRosterData[0], mockRosterData[1]]);
+    it('filters entries by group through JMRI', async () => {
+      mockClient.requestList.mockResolvedValue([mockRosterData[0]]);
 
-      const entries = await rosterManager.getRosterEntriesByGroup('locos');
-
-      expect(entries.map(e => e.name)).toEqual(['Big Boy', 'Diesel']);
-      expect(mockClient.requestList).toHaveBeenCalledWith('roster', { group: 'locos' });
-    });
-
-    it('should return empty array when group has no entries', async () => {
-      mockClient.requestList.mockResolvedValue([]);
-
-      expect(await rosterManager.getRosterEntriesByGroup('empty-group')).toEqual([]);
+      await rosterManager.getRosterEntriesByGroup('steam');
+      expect(mockClient.requestList).toHaveBeenCalledWith('roster', { group: 'steam' });
     });
   });
 });

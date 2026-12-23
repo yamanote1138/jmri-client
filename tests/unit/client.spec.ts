@@ -193,9 +193,6 @@ describe('JmriClient', () => {
       expect(typeof client.getRosterEntryByAddress).toBe('function');
     });
 
-    it('should have searchRoster method', () => {
-      expect(typeof client.searchRoster).toBe('function');
-    });
 
     it('should have getRosterGroups method', () => {
       expect(typeof client.getRosterGroups).toBe('function');
@@ -287,9 +284,6 @@ describe('JmriClient', () => {
       expect(typeof client.setThrottleFunction).toBe('function');
     });
 
-    it('should have emergencyStop method', () => {
-      expect(typeof client.emergencyStop).toBe('function');
-    });
 
     it('should have idleThrottle method', () => {
       expect(typeof client.idleThrottle).toBe('function');
@@ -364,7 +358,6 @@ describe('JmriClient', () => {
           interval: 15000,
           timeout: 3000
         },
-        messageQueueSize: 50,
         requestTimeout: 5000
       });
 

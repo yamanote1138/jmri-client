@@ -7,77 +7,32 @@ import type { RosterEntryServer } from '../generated/roster/rosterEntry-server.j
 import type { RosterGroupServer } from '../generated/roster/rosterGroup-server.js';
 
 /**
- * Manages the locomotive roster
+ * Reads the locomotive roster. JMRI does the filtering; nothing is cached here.
  */
 export class RosterManager {
-  private client: WebSocketClient;
-  private rosterCache: Map<string, RosterEntryServer> = new Map();
-
-  constructor(client: WebSocketClient) {
-    this.client = client;
-  }
+  constructor(private client: WebSocketClient) {}
 
   /**
-   * Get all roster entries (refreshes the cache)
+   * Get all roster entries
    */
   async getRoster(): Promise<RosterEntryServer[]> {
-    const entries = await this.client.requestList('roster');
-
-    this.rosterCache.clear();
-    for (const entry of entries) {
-      this.rosterCache.set(entry.name, entry);
-    }
-
-    return entries;
+    return this.client.requestList('roster');
   }
 
   /**
-   * Get roster entry by name
+   * Get a roster entry by name
    */
   async getRosterEntryByName(name: string): Promise<RosterEntryServer | undefined> {
-    if (this.rosterCache.has(name)) {
-      return this.rosterCache.get(name);
-    }
-
-    await this.getRoster();
-    return this.rosterCache.get(name);
+    const [entry] = await this.client.requestList('roster', { name });
+    return entry;
   }
 
   /**
-   * Get roster entry by address
+   * Get a roster entry by DCC address
    */
   async getRosterEntryByAddress(address: string | number): Promise<RosterEntryServer | undefined> {
-    if (this.rosterCache.size === 0) {
-      await this.getRoster();
-    }
-
-    const addressStr = address.toString();
-
-    for (const entry of this.rosterCache.values()) {
-      if (entry.address === addressStr) {
-        return entry;
-      }
-    }
-
-    return undefined;
-  }
-
-  /**
-   * Search the roster by partial name, address, road or number match
-   */
-  async searchRoster(query: string): Promise<RosterEntryServer[]> {
-    if (this.rosterCache.size === 0) {
-      await this.getRoster();
-    }
-
-    const lowerQuery = query.toLowerCase();
-
-    return [...this.rosterCache.values()].filter(entry =>
-      entry.name.toLowerCase().includes(lowerQuery) ||
-      entry.address.includes(query) ||
-      entry.road?.toLowerCase().includes(lowerQuery) ||
-      entry.number?.includes(query)
-    );
+    const [entry] = await this.client.requestList('roster', { address: String(address) });
+    return entry;
   }
 
   /**
@@ -88,24 +43,10 @@ export class RosterManager {
   }
 
   /**
-   * Get roster entries belonging to a specific group (filtered by JMRI;
-   * "All Entries" is JMRI's virtual group holding everything)
+   * Get roster entries belonging to a specific group
+   * ("All Entries" is JMRI's virtual group holding everything)
    */
   async getRosterEntriesByGroup(group: string): Promise<RosterEntryServer[]> {
     return this.client.requestList('roster', { group });
-  }
-
-  /**
-   * Get cached roster (no network request)
-   */
-  getCachedRoster(): RosterEntryServer[] {
-    return Array.from(this.rosterCache.values());
-  }
-
-  /**
-   * Clear roster cache
-   */
-  clearCache(): void {
-    this.rosterCache.clear();
   }
 }

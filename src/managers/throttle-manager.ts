@@ -180,14 +180,7 @@ export class ThrottleManager extends EventEmitter {
   }
 
   /**
-   * Emergency stop for a throttle (speed to 0)
-   */
-  async emergencyStop(throttleId: string): Promise<void> {
-    await this.setSpeed(throttleId, 0);
-  }
-
-  /**
-   * Set throttle to idle (speed to 0, maintain direction)
+   * Set throttle to idle (speed to 0, maintain direction). JMRI's JSON throttle has no separate emergency stop.
    */
   async idle(throttleId: string): Promise<void> {
     await this.setSpeed(throttleId, 0);

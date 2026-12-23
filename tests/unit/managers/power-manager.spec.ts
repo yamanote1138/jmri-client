@@ -1,5 +1,5 @@
 import { PowerManager } from '../../../src/managers/power-manager';
-import { PowerState, PowerMessage } from '../../../src/types/jmri-messages';
+import { PowerState } from '../../../src/types/jmri-messages';
 import { EventEmitter } from 'events';
 
 jest.mock('../../../src/core/websocket-client');
@@ -16,7 +16,7 @@ describe('PowerManager', () => {
 
   describe('getPower', () => {
     it('should request and return current power state', async () => {
-      const response: PowerMessage = {
+      const response: any = {
         type: 'power',
         data: { state: PowerState.ON }
       };
@@ -41,7 +41,7 @@ describe('PowerManager', () => {
     });
 
     it('should cache the power state', async () => {
-      const response: PowerMessage = {
+      const response: any = {
         type: 'power',
         data: { state: PowerState.OFF }
       };
@@ -139,7 +139,7 @@ describe('PowerManager', () => {
         done();
       });
 
-      const message: PowerMessage = {
+      const message: any = {
         type: 'power',
         data: { state: PowerState.ON }
       };
@@ -152,7 +152,7 @@ describe('PowerManager', () => {
       powerManager.on('power:changed', spy);
 
       // Set initial state
-      const message1: PowerMessage = {
+      const message1: any = {
         type: 'power',
         data: { state: PowerState.ON }
       };

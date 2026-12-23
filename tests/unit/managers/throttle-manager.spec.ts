@@ -319,28 +319,6 @@ describe('ThrottleManager', () => {
     });
   });
 
-  describe('emergencyStop', () => {
-    beforeEach(async () => {
-      mockClient.request.mockResolvedValue({
-        type: 'throttle',
-        data: { throttle: 'CSX754', address: 754 }
-      });
-      await throttleManager.acquireThrottle({ address: 754 });
-    });
-
-    it('should set speed to 0', async () => {
-      await throttleManager.emergencyStop('CSX754');
-
-      expect(mockClient.send).toHaveBeenCalledWith({
-        type: 'throttle',
-        data: {
-          throttle: 'CSX754',
-          speed: 0
-        }
-      });
-    });
-  });
-
   describe('idle', () => {
     beforeEach(async () => {
       mockClient.request.mockResolvedValue({

@@ -74,22 +74,6 @@ export function powerStateToString(state: PowerState): string {
 }
 
 /**
- * Power message data
- */
-export interface PowerData {
-  state: PowerState;
-  prefix?: string;
-}
-
-/**
- * Power message
- */
-export interface PowerMessage extends JmriMessage {
-  type: 'power';
-  data?: PowerData;
-}
-
-/**
  * Turnout state values (from JMRI JSON protocol constants)
  * UNKNOWN = 0 (state cannot be determined)
  * CLOSED = 2 (straight through / normal position)
@@ -177,53 +161,3 @@ export function sensorStateToString(state: SensorState): string {
   }
 }
 
-/**
- * Ping message (heartbeat)
- */
-export interface PingMessage extends JmriMessage {
-  type: 'ping';
-}
-
-/**
- * Pong message (heartbeat response)
- */
-export interface PongMessage extends JmriMessage {
-  type: 'pong';
-}
-
-/**
- * Hello message (connection establishment)
- */
-export interface HelloMessage extends JmriMessage {
-  type: 'hello';
-  data?: {
-    JMRI?: string;
-    json?: string;
-    version?: string;
-    heartbeat?: number;
-    railroad?: string;
-    node?: string;
-    activeProfile?: string;
-    // Legacy fields (deprecated but kept for backward compatibility)
-    JSON?: string;
-    Railroad?: string;
-  };
-}
-
-/**
- * Goodbye message (graceful disconnect)
- */
-export interface GoodbyeMessage extends JmriMessage {
-  type: 'goodbye';
-}
-
-/**
- * Error message from JMRI
- */
-export interface ErrorMessage extends JmriMessage {
-  type: 'error';
-  data: {
-    code: number;
-    message: string;
-  };
-}

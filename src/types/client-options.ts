@@ -109,10 +109,6 @@ export interface JmriClientOptions {
    */
   heartbeat: HeartbeatOptions;
 
-  /**
-   * Maximum number of messages to queue when disconnected (default: 100)
-   */
-  messageQueueSize: number;
 
   /**
    * Default timeout for request/response in milliseconds (default: 10000)
@@ -154,7 +150,6 @@ export const DEFAULT_CLIENT_OPTIONS: JmriClientOptions = {
     interval: 30000,
     timeout: 5000
   },
-  messageQueueSize: 100,
   requestTimeout: 10000,
   strictVersion: false,
   mock: {
@@ -173,7 +168,6 @@ export type PartialClientOptions = Partial<{
   autoConnect: boolean;
   reconnection: Partial<ReconnectionOptions>;
   heartbeat: Partial<HeartbeatOptions>;
-  messageQueueSize: number;
   requestTimeout: number;
   strictVersion: boolean;
   mock: Partial<MockOptions>;
@@ -193,7 +187,6 @@ export function mergeOptions(userOptions?: PartialClientOptions): JmriClientOpti
   if (userOptions.port !== undefined) options.port = userOptions.port;
   if (userOptions.protocol !== undefined) options.protocol = userOptions.protocol;
   if (userOptions.autoConnect !== undefined) options.autoConnect = userOptions.autoConnect;
-  if (userOptions.messageQueueSize !== undefined) options.messageQueueSize = userOptions.messageQueueSize;
   if (userOptions.requestTimeout !== undefined) options.requestTimeout = userOptions.requestTimeout;
   if (userOptions.strictVersion !== undefined) options.strictVersion = userOptions.strictVersion;
 
