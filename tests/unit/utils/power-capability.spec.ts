@@ -6,6 +6,20 @@ describe('powerCapable', () => {
     expect(powerCapable({ connectionType: 'jmri.jmrix.loconet.pr2.ConnectionConfig' })).toBe(false);
   });
 
+  it('is false for an LCC connection, found by mfg', () => {
+    expect(powerCapable({
+      mfg: 'LCC',
+      connectionType: 'jmri.jmrix.can.adapters.gridconnect.lccbuffer.serialdriver.ConnectionConfig'
+    })).toBe(false);
+  });
+
+  it('is unknown for a CBUS connection, which shares the CAN adapter classes', () => {
+    expect(powerCapable({
+      mfg: 'MERG',
+      connectionType: 'jmri.jmrix.can.adapters.gridconnect.canrs.serialdriver.ConnectionConfig'
+    })).toBeUndefined();
+  });
+
   it('is unknown (never true) for a connection that can supply power', () => {
     expect(powerCapable({ connectionType: 'jmri.jmrix.dccpp.network.ConnectionConfig' })).toBeUndefined();
     expect(powerCapable({ connectionType: 'jmri.jmrix.loconet.locobufferusb.ConnectionConfig' })).toBeUndefined();

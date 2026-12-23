@@ -26,7 +26,7 @@ export interface PowerManagerInfo {
   connectionType?: string;
   /**
    * `false` when the connection is known not to supply track power (for example a
-   * programmer-only LocoNet PR2 or PR4). `undefined` means unknown, not "yes".
+   * programmer-only LocoNet PR2 or PR4, or LCC). `undefined` means unknown, not "yes".
    */
   powerCapable?: false;
 }

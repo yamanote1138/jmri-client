@@ -133,7 +133,7 @@ const managers = await client.listPowerManagers();
 //    connectionType: 'jmri.jmrix.dccpp.network.ConnectionConfig' }]
 ```
 
-JMRI also lists power managers for connections that cannot switch power, and nothing in its reply says so. `powerCapable` is `false` for connections known not to supply power (currently a LocoNet PR2 or PR4 programmer). It is `undefined` when unknown, never `true`, so treat only `=== false` as meaningful. `default: true` is the connection JMRI uses when you give no prefix.
+JMRI also lists power managers for connections that cannot switch power, and nothing in its reply says so. `powerCapable` is `false` for connections known not to supply power (currently a LocoNet PR2 or PR4 programmer, or an LCC connection). It is `undefined` when unknown, never `true`, so treat only `=== false` as meaningful. `default: true` is the connection JMRI uses when you give no prefix.
 
 ## System Connections
 
