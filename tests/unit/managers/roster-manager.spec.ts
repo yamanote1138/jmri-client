@@ -187,17 +187,37 @@ describe('RosterManager', () => {
   });
 
   describe('getRosterEntriesByGroup', () => {
-    it('should ask JMRI to filter by group (in data, where the server reads it)', async () => {
-      mockClient.requestList.mockResolvedValue([mockRosterData[0], mockRosterData[1]]);
+    const inGroups = (e: RosterEntry, rosterGroups: string[]): RosterEntry => ({ ...e, rosterGroups });
+    const grouped = [
+      inGroups(mockRosterData[0], ['locos']),
+      inGroups(mockRosterData[1], ['locos', 'favorites']),
+      inGroups(mockRosterData[2], ['trams'])
+    ];
 
-      const entries = await rosterManager.getRosterEntriesByGroup('locos');
+    it('should send the group filter in data, where the schema says JMRI reads it', async () => {
+      mockClient.requestList.mockResolvedValue([grouped[0], grouped[1]]);
 
-      expect(entries).toHaveLength(2);
+      await rosterManager.getRosterEntriesByGroup('locos');
+
       expect(mockClient.requestList).toHaveBeenCalledWith('roster', { group: 'locos' });
     });
 
+    it('should filter by rosterGroups itself, because JMRI 5.19 returns the whole roster whatever the filter', async () => {
+      mockClient.requestList.mockResolvedValue(grouped);
+
+      const entries = await rosterManager.getRosterEntriesByGroup('locos');
+
+      expect(entries.map(e => e.name)).toEqual(['Big Boy', 'Diesel']);
+    });
+
+    it('should return every entry for the virtual "All Entries" group', async () => {
+      mockClient.requestList.mockResolvedValue(grouped);
+
+      expect(await rosterManager.getRosterEntriesByGroup('All Entries')).toHaveLength(3);
+    });
+
     it('should return empty array when group has no entries', async () => {
-      mockClient.requestList.mockResolvedValue([]);
+      mockClient.requestList.mockResolvedValue(grouped);
 
       expect(await rosterManager.getRosterEntriesByGroup('empty-group')).toEqual([]);
     });
