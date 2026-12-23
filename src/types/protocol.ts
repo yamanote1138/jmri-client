@@ -29,6 +29,7 @@ export interface TypedReply<K extends keyof ServerMessageData> {
  */
 export interface ListElementTypes {
   systemConnections: 'systemConnection';
+  power: 'power';
   roster: 'rosterEntry';
   rosterGroup: 'rosterGroup';
   turnout: 'turnout';

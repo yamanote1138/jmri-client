@@ -46,6 +46,8 @@ export class WebSocketClient extends EventEmitter {
   private pendingRequests: Map<number, PendingRequest> = new Map();
 
   // Connection state
+  /** The connect() in progress, so a second call waits for it instead of returning early */
+  private connectAttempt: Promise<void> | undefined;
   private isManualDisconnect: boolean = false;
 
   constructor(options: JmriClientOptions) {
@@ -103,20 +105,37 @@ export class WebSocketClient extends EventEmitter {
    * Connect to JMRI WebSocket server (or the mock JMRI)
    */
   async connect(): Promise<void> {
-    if (this.stateManager.isConnected() || this.stateManager.isConnecting()) {
+    if (this.stateManager.isConnected()) {
       return;
+    }
+    // A connect that is already under way: wait for that one
+    if (this.stateManager.isConnecting() && this.connectAttempt) {
+      return this.connectAttempt;
     }
 
     this.isManualDisconnect = false;
     this.stateManager.transition(ConnectionState.CONNECTING);
 
-    return new Promise(async (resolve, reject) => {
+    const attempt = new Promise<void>(async (resolve, reject) => {
+      let opened = false;
       try {
-        this.ws = this.mockServer
+        const adapter = this.mockServer
           ? new MockWebSocketAdapter(this.mockServer)
           : await createWebSocketAdapter(this.url);
 
+        // disconnect() was called while the socket was being created
+        if (!this.stateManager.isConnecting()) {
+          adapter.close();
+          reject(new Error('Client disconnected'));
+          return;
+        }
+        this.ws = adapter;
+
         this.ws.on('open', () => {
+          if (!this.stateManager.isConnecting()) {
+            return;
+          }
+          opened = true;
           this.handleOpen();
           resolve();
         });
@@ -126,6 +145,10 @@ export class WebSocketClient extends EventEmitter {
         });
 
         this.ws.on('close', (code: number, reason: string) => {
+          // Closed before it ever opened (e.g. disconnect() during connect): settle the attempt
+          if (!opened) {
+            reject(new Error(`WebSocket closed before it opened (code: ${code})`));
+          }
           // If close happens during connection attempt, treat as connection failure
           if (this.stateManager.isConnecting()) {
             // Transition to disconnected state so reconnection can proceed
@@ -148,10 +171,17 @@ export class WebSocketClient extends EventEmitter {
           }
         });
       } catch (error) {
-        this.stateManager.transition(ConnectionState.DISCONNECTED);
+        if (!this.stateManager.isDisconnected()) {
+          this.stateManager.transition(ConnectionState.DISCONNECTED);
+        }
         reject(error);
       }
     });
+
+    this.connectAttempt = attempt;
+    const clear = () => { if (this.connectAttempt === attempt) this.connectAttempt = undefined; };
+    attempt.then(clear, clear);
+    return attempt;
   }
 
   /**
@@ -408,7 +438,7 @@ export class WebSocketClient extends EventEmitter {
     this.emit('disconnected', reason || `Connection closed (code: ${code})`);
 
     // Reject all pending requests
-    this.rejectAllPendingRequests(new Error('Connection closed'));
+    this.rejectAllPendingRequests(new JmriClientError('CONNECTION_LOST', 'Connection closed while a request was waiting for JMRI'));
 
     // Attempt reconnection if not manual disconnect
     // Continue reconnecting if we were connected OR reconnection manager is already active

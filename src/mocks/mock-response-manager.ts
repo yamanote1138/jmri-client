@@ -130,6 +130,13 @@ export class MockResponseManager {
    * Like JMRI, a request without a prefix is answered by the default connection.
    */
   private getPowerResponse(message: JmriMessage): JmriMessage {
+    if (message.method === 'list') {
+      return list([{
+        type: 'power',
+        data: { name: DEFAULT_CONNECTION_NAME, state: this.powerState, default: true, prefix: DEFAULT_PREFIX }
+      }]);
+    }
+
     const requested = message.data?.prefix as string | undefined;
     const isDefault = requested === undefined || requested === DEFAULT_PREFIX;
     const prefix = requested ?? DEFAULT_PREFIX;

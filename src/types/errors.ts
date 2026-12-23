@@ -26,6 +26,7 @@ export class JmriError extends Error {
 /** Why the client itself refused an operation, before any message reached JMRI */
 export type JmriClientErrorCode =
   | 'NOT_CONNECTED'
+  | 'CONNECTION_LOST'
   | 'THROTTLE_NOT_FOUND'
   | 'INVALID_SPEED'
   | 'INVALID_FUNCTION_KEY';

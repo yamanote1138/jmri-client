@@ -388,6 +388,15 @@ describe('JmriClient', () => {
       }
     });
 
+    it('lists power managers joined to the system connections in mock mode', async () => {
+      const managers = await mockClient.listPowerManagers();
+
+      expect(managers).toEqual([
+        expect.objectContaining({ prefix: 'D', default: true, connectionType: 'jmri.jmrix.dccpp.network.ConnectionConfig' })
+      ]);
+      expect(managers[0].powerCapable).toBeUndefined();
+    });
+
     it('should emit throttle:updated event once JMRI confirms setThrottleFunction in mock mode', async () => {
       const throttleId = await mockClient.acquireThrottle({ address: 3 });
 

@@ -1,5 +1,6 @@
 import { PowerManager } from '../../../src/managers/power-manager';
 import { PowerState } from '../../../src/types/jmri-messages';
+import { JmriClientError } from '../../../src/types/errors';
 import { EventEmitter } from 'events';
 
 jest.mock('../../../src/core/websocket-client');
@@ -307,6 +308,89 @@ describe('PowerManager', () => {
         type: 'power',
         data: { state: PowerState.ON }
       });
+    });
+  });
+  describe('setPower settling', () => {
+    it('waits for the real state when JMRI first answers UNKNOWN', async () => {
+      mockClient.request.mockImplementation(async () => {
+        setTimeout(() => mockClient.emit('update', { type: 'power', data: { state: PowerState.ON, prefix: 'D', default: true } }), 20);
+        return { type: 'power', data: { state: PowerState.UNKNOWN, prefix: 'D', default: true } };
+      });
+
+      const state = await powerManager.setPower(PowerState.ON, 'D');
+
+      expect(state).toBe(PowerState.ON);
+    });
+
+    it('uses a settled state that arrived before the reply', async () => {
+      mockClient.request.mockImplementation(async () => {
+        mockClient.emit('update', { type: 'power', data: { state: PowerState.OFF, prefix: 'D', default: true } });
+        return { type: 'power', data: { state: PowerState.UNKNOWN, prefix: 'D', default: true } };
+      });
+
+      expect(await powerManager.setPower(PowerState.OFF, 'D')).toBe(PowerState.OFF);
+    });
+
+    it('ignores another connection settling', async () => {
+      jest.useFakeTimers();
+      try {
+        mockClient.request.mockImplementation(async () => {
+          setTimeout(() => mockClient.emit('update', { type: 'power', data: { state: PowerState.ON, prefix: 'L' } }), 10);
+          return { type: 'power', data: { state: PowerState.UNKNOWN, prefix: 'D' } };
+        });
+
+        const pending = powerManager.setPower(PowerState.ON, 'D');
+        await jest.advanceTimersByTimeAsync(4000);
+
+        expect(await pending).toBe(PowerState.UNKNOWN);
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
+    it('does not wait when JMRI answers with a settled state', async () => {
+      confirmRequests();
+      expect(await powerManager.setPower(PowerState.ON)).toBe(PowerState.ON);
+    });
+
+    it('turns a connection closed mid-request into a clear error', async () => {
+      mockClient.request.mockRejectedValue(new JmriClientError('CONNECTION_LOST', 'Connection closed while a request was waiting for JMRI'));
+
+      await expect(powerManager.setPower(PowerState.ON, 'L')).rejects.toMatchObject({
+        code: 'CONNECTION_LOST',
+        message: expect.stringContaining("connection 'L'")
+      });
+    });
+  });
+
+  describe('listPowerManagers', () => {
+    it('joins power managers to system connections and marks known programmers', async () => {
+      mockClient.requestList = jest.fn(async (type: string) => type === 'power'
+        ? [
+            { name: 'DCC-EX', prefix: 'D', state: PowerState.OFF, default: true },
+            { name: 'LocoNet', prefix: 'L', state: PowerState.UNKNOWN, default: false }
+          ]
+        : [
+            { name: 'DCC-EX', prefix: 'D', mfg: 'DCC-EX', description: null, connectionType: 'jmri.jmrix.dccpp.network.ConnectionConfig' },
+            { name: 'LocoNet', prefix: 'L', mfg: 'Digitrax', description: null, connectionType: 'jmri.jmrix.loconet.pr4.ConnectionConfig' }
+          ]);
+
+      const managers = await powerManager.listPowerManagers();
+
+      expect(managers).toEqual([
+        { name: 'DCC-EX', prefix: 'D', state: PowerState.OFF, default: true, connectionType: 'jmri.jmrix.dccpp.network.ConnectionConfig' },
+        { name: 'LocoNet', prefix: 'L', state: PowerState.UNKNOWN, default: false, connectionType: 'jmri.jmrix.loconet.pr4.ConnectionConfig', powerCapable: false }
+      ]);
+    });
+
+    it('leaves powerCapable undefined when the connection type is unknown', async () => {
+      mockClient.requestList = jest.fn(async (type: string) => type === 'power'
+        ? [{ name: 'X', prefix: 'X', state: PowerState.OFF, default: false }]
+        : []);
+
+      const [info] = await powerManager.listPowerManagers();
+
+      expect('powerCapable' in info).toBe(false);
     });
   });
 });

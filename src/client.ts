@@ -4,7 +4,7 @@
 
 import { EventEmitter } from 'eventemitter3';
 import { WebSocketClient } from './core/websocket-client.js';
-import { PowerManager } from './managers/power-manager.js';
+import { PowerManager, PowerManagerInfo } from './managers/power-manager.js';
 import { RosterManager } from './managers/roster-manager.js';
 import { ThrottleManager, ReleaseOptions } from './managers/throttle-manager.js';
 import { TurnoutManager } from './managers/turnout-manager.js';
@@ -224,10 +224,20 @@ export class JmriClient extends EventEmitter<EventArgs> {
    * Set track power state
    * @param state - The desired power state
    * @param prefix - Optional JMRI connection prefix to target a specific hardware connection
-   * @returns The state JMRI reports in its reply
+   * @returns The state JMRI settled on. If JMRI first reports UNKNOWN while the command station
+   *   is working, waits up to 3 s for the real state, and resolves UNKNOWN only if none arrives.
    */
   async setPower(state: PowerState, prefix?: string): Promise<PowerState> {
     return this.powerManager.setPower(state, prefix);
+  }
+
+  /**
+   * List JMRI's power managers, joined to their system connections (name, prefix, state,
+   * default, connectionType). `powerCapable` is `false` for a connection known not to supply
+   * track power (a programmer-only LocoNet PR2/PR4); `undefined` means unknown, never "yes".
+   */
+  async listPowerManagers(): Promise<PowerManagerInfo[]> {
+    return this.powerManager.listPowerManagers();
   }
 
   /**

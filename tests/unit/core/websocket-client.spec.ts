@@ -176,6 +176,22 @@ describe('WebSocketClient in mock mode', () => {
     expect(response.id).toEqual(expect.any(Number));
   });
 
+  it('lets a second connect() wait for the attempt already under way', async () => {
+    const first = client.connect();
+    const second = client.connect();
+    await Promise.all([first, second]);
+    expect(client.isConnected()).toBe(true);
+  });
+
+  it('settles a connect() that disconnect() interrupts, without a stray open afterwards', async () => {
+    const attempt = client.connect().catch((e: Error) => e);
+    await client.disconnect();
+    const result = await attempt;
+    await new Promise(r => setTimeout(r, 20));
+    expect(result).toBeInstanceOf(Error);
+    expect(client.isConnected()).toBe(false);
+  });
+
   it('answers a systemConnections request with a bare array, like JMRI', async () => {
     await client.connect();
     const connections = await client.requestList('systemConnections');

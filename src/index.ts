@@ -51,6 +51,7 @@ export {
 } from './types/index.js';
 
 export type { ReleaseOptions } from './managers/throttle-manager.js';
+export type { PowerManagerInfo } from './managers/power-manager.js';
 
 // Export utility functions
 export { isThrottleFunctionKey, isValidSpeed } from './types/throttle.js';

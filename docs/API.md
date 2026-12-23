@@ -102,8 +102,10 @@ switch (state) {
 }
 
 // Set power (JMRI's default connection, or a specific one).
-// Resolves with the state JMRI reports back, which is not always the one you asked for
-// (a command station may answer UNKNOWN until it confirms).
+// Resolves with the state JMRI settled on. Some command stations first answer UNKNOWN and announce
+// the real state a moment later; the client waits up to 3 s for it (and resolves UNKNOWN if none comes).
+// If JMRI closes the connection instead (it does this for a connection that cannot supply power,
+// such as a LocoNet PR2/PR4 programmer), the promise rejects with a JmriClientError, code CONNECTION_LOST.
 const confirmed: PowerState = await client.setPower(PowerState.ON);
 await client.setPower(PowerState.ON, 'L');  // LocoNet only
 
@@ -120,6 +122,18 @@ client.on('power:changed', (state: PowerState, prefix?: string) => {
   }
 });
 ```
+
+## Power Managers
+
+JMRI has one power manager for each connection that supports power. List them, joined to their system connections:
+
+```typescript
+const managers = await client.listPowerManagers();
+// [{ name: 'DCC-EX TCP', prefix: 'D', state: PowerState.OFF, default: true,
+//    connectionType: 'jmri.jmrix.dccpp.network.ConnectionConfig' }]
+```
+
+JMRI also lists power managers for connections that cannot switch power, and nothing in its reply says so. `powerCapable` is `false` for connections known not to supply power (currently a LocoNet PR2 or PR4 programmer). It is `undefined` when unknown, never `true`, so treat only `=== false` as meaningful. `default: true` is the connection JMRI uses when you give no prefix.
 
 ## System Connections
 
