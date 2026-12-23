@@ -36,6 +36,10 @@ export class ThrottleManager extends EventEmitter {
   private throttles: Map<string, ThrottleState> = new Map();
   /** Throttles this client released: JMRI's last confirmations may still arrive, and aren't "lost" throttles */
   private released: Set<string> = new Set();
+  /** The throttle held for each requested connection and address, so a repeat request finds it */
+  private held: Map<string, string> = new Map();
+  /** Acquisitions waiting for JMRI's reply, so a second request for the same locomotive joins the first */
+  private acquiring: Map<string, Promise<string>> = new Map();
   private clientId: string;
 
   constructor(client: WebSocketClient) {
@@ -63,11 +67,33 @@ export class ThrottleManager extends EventEmitter {
    * Acquiring an address this client already holds returns the existing throttle.
    */
   async acquireThrottle(options: ThrottleAcquireOptions): Promise<string> {
-    const existing = this.getThrottleByAddress(options.address, options.prefix);
-    if (existing?.acquired) {
-      return existing.id;
+    // No prefix means JMRI's default connection, which is not the same slot as a named one
+    const slot = `${options.prefix ?? ''}|${options.address}`;
+
+    const heldId = this.held.get(slot);
+    if (heldId !== undefined && this.throttles.get(heldId)?.acquired) {
+      return heldId;
     }
 
+    const pending = this.acquiring.get(slot);
+    if (pending) {
+      return pending;
+    }
+
+    const acquisition = this.requestThrottle(options).then(id => {
+      this.held.set(slot, id);
+      return id;
+    });
+    this.acquiring.set(slot, acquisition);
+    try {
+      return await acquisition;
+    } finally {
+      this.acquiring.delete(slot);
+    }
+  }
+
+  /** Ask JMRI for a throttle and record it */
+  private async requestThrottle(options: ThrottleAcquireOptions): Promise<string> {
     // Name the throttle after this client, the connection and the address, so each is unique
     const throttleName = `${this.clientId}-${options.prefix ? `${options.prefix}-` : ''}${options.address}`;
 
@@ -126,6 +152,7 @@ export class ThrottleManager extends EventEmitter {
     });
 
     this.throttles.delete(throttleId);
+    this.forget(throttleId);
     this.released.add(throttleId);
     if (this.released.size > 100) {
       this.released.delete(this.released.values().next().value as string);
@@ -300,6 +327,13 @@ export class ThrottleManager extends EventEmitter {
     this.emit('throttle:updated', throttleId, message.data);
   }
 
+  /** Drop a throttle from the table of held throttles */
+  private forget(throttleId: string): void {
+    for (const [slot, id] of this.held) {
+      if (id === throttleId) this.held.delete(slot);
+    }
+  }
+
   /**
    * Copy the speed, direction and function states JMRI reported onto a throttle's state
    */
@@ -318,6 +352,7 @@ export class ThrottleManager extends EventEmitter {
    * JMRI releases a client's throttles when its connection ends, so none survives a disconnect
    */
   private handleDisconnect(): void {
+    this.held.clear();
     for (const throttleId of this.throttles.keys()) {
       this.emit('throttle:lost', throttleId);
     }

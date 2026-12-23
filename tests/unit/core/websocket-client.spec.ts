@@ -30,6 +30,14 @@ describe('WebSocketClient response matching', () => {
     expect(response.data).toEqual(reply);
   });
 
+  it('answers a waiting list request with an empty bare array, which carries no id', async () => {
+    const pending = client.request({ type: 'systemConnections', method: 'list' } as any, 1000);
+
+    (client as any).handleMessage('[]');
+
+    expect(((await pending) as any).data).toEqual([]);
+  });
+
   it('emits a bare array with no matching request as an update', () => {
     const updates: any[] = [];
     client.on('update', (m: any) => updates.push(m));

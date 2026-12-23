@@ -27,6 +27,22 @@ export class PowerManager extends EventEmitter {
         this.record(message.data);
       }
     });
+
+    // Power may have changed while the connection was down
+    this.client.on('reconnected', () => {
+      void this.refresh();
+    });
+  }
+
+  /** Read the power state again for every connection seen so far, announcing any change */
+  private async refresh(): Promise<void> {
+    await Promise.all([...this.states.keys()].map(async prefix => {
+      try {
+        await this.getPower(prefix || undefined);
+      } catch (error) {
+        this.emit('error', error);
+      }
+    }));
   }
 
   /**

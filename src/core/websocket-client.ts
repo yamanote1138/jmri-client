@@ -317,7 +317,7 @@ export class WebSocketClient extends EventEmitter {
       const parsed = JSON.parse(data);
       // JMRI answers some lists (e.g. systemConnections) with a bare array carrying the id on each element
       const message: JmriMessage = Array.isArray(parsed)
-        ? { type: 'list', data: parsed, id: parsed[0]?.id } as any
+        ? { type: 'list', data: parsed, id: parsed[0]?.id ?? this.oldestPendingListId() } as any
         : parsed;
       this.processMessage(message);
     } catch (error) {
@@ -377,6 +377,14 @@ export class WebSocketClient extends EventEmitter {
 
     // Handle unsolicited updates (auto-subscriptions)
     this.emit('update', message);
+  }
+
+  /** An empty bare array has no element to carry the request id, so it answers the oldest waiting list request */
+  private oldestPendingListId(): number | undefined {
+    for (const [id, pending] of this.pendingRequests) {
+      if (pending.isList) return id;
+    }
+    return undefined;
   }
 
   /** Turn a JMRI error message into a JmriError */

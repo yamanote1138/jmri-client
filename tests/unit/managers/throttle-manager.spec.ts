@@ -112,6 +112,40 @@ describe('ThrottleManager', () => {
       expect(mockClient.request).toHaveBeenCalledTimes(1);
     });
 
+    it('lets two simultaneous requests for one locomotive share a single acquisition', async () => {
+      let answer!: (v: any) => void;
+      mockClient.request.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+
+      const first = throttleManager.acquireThrottle({ address: 3 });
+      const second = throttleManager.acquireThrottle({ address: 3 });
+      answer({ type: 'throttle', data: { throttle: 'T3', address: 3 } });
+
+      expect(await first).toBe('T3');
+      expect(await second).toBe('T3');
+      expect(mockClient.request).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not take a throttle on a named connection for a request for the default connection', async () => {
+      mockClient.request
+        .mockResolvedValueOnce({ type: 'throttle', data: { throttle: 'ON-L', address: 3, prefix: 'L' } })
+        .mockResolvedValueOnce({ type: 'throttle', data: { throttle: 'ON-DEFAULT', address: 3, prefix: 'D' } });
+
+      await throttleManager.acquireThrottle({ address: 3, prefix: 'L' });
+      const other = await throttleManager.acquireThrottle({ address: 3 });
+
+      expect(other).toBe('ON-DEFAULT');
+      expect(mockClient.request).toHaveBeenCalledTimes(2);
+    });
+
+    it('acquires again after a release', async () => {
+      mockClient.request.mockResolvedValue({ type: 'throttle', data: { throttle: 'T3', address: 3 } });
+      const id = await throttleManager.acquireThrottle({ address: 3 });
+      await throttleManager.releaseThrottle(id);
+      await throttleManager.acquireThrottle({ address: 3 });
+
+      expect(mockClient.request).toHaveBeenCalledTimes(3); // acquire, release, acquire
+    });
+
     it('treats the same address on another connection as a different throttle', async () => {
       mockClient.request
         .mockResolvedValueOnce({ type: 'throttle', data: { throttle: 'A', address: 3, prefix: 'D' } })

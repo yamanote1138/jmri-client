@@ -588,3 +588,17 @@ describe('JmriClient notifications', () => {
     expect(seen).toEqual([{ message: 'Show stopped', type: 'warning', context: null, locale: 'en' }]);
   });
 });
+
+describe('JmriClient error forwarding', () => {
+  it('passes on errors from every manager, including throttle and power', () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: { enabled: true, responseDelay: 0 } });
+    const errors: string[] = [];
+    client.on('error', e => errors.push(e.message));
+
+    (client as any).throttleManager.emit('error', new Error('throttle'));
+    (client as any).powerManager.emit('error', new Error('power'));
+    (client as any).memoryManager.emit('error', new Error('memory'));
+
+    expect(errors).toEqual(['throttle', 'power', 'memory']);
+  });
+});

@@ -118,7 +118,7 @@ export class JmriClient extends EventEmitter<EventArgs> {
         this.emit('notification', message.data);
       }
     });
-    for (const manager of [this.lightManager, this.turnoutManager, this.sensorManager, this.routeManager, this.memoryManager]) {
+    for (const manager of [this.powerManager, this.throttleManager, this.lightManager, this.turnoutManager, this.sensorManager, this.routeManager, this.memoryManager]) {
       manager.on('error', (error: Error) => this.emit('error', error));
     }
     this.throttleManager.on('throttle:acquired', (id: string) =>

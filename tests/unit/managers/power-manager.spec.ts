@@ -191,6 +191,38 @@ describe('PowerManager', () => {
     });
   });
 
+  describe('after a reconnect', () => {
+    it('reads power again for each known connection and announces what changed meanwhile', async () => {
+      mockClient.emit('update', { type: 'power', data: { prefix: 'D', default: true, state: PowerState.ON } });
+      mockClient.emit('update', { type: 'power', data: { prefix: 'L', default: false, state: PowerState.ON } });
+      mockClient.request.mockImplementation(async (m: any) => ({
+        type: 'power',
+        data: { prefix: m.data.prefix, default: m.data.prefix === 'D', state: m.data.prefix === 'L' ? PowerState.OFF : PowerState.ON }
+      }));
+      const spy = jest.fn();
+      powerManager.on('power:changed', spy);
+
+      mockClient.emit('reconnected');
+      await new Promise(r => setImmediate(r));
+
+      expect(mockClient.request).toHaveBeenCalledTimes(2);
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(spy).toHaveBeenCalledWith(PowerState.OFF, 'L');
+    });
+
+    it('reports a failed refresh as an error', async () => {
+      mockClient.emit('update', { type: 'power', data: { prefix: 'D', default: true, state: PowerState.ON } });
+      mockClient.request.mockRejectedValue(new Error('timeout'));
+      const errors: Error[] = [];
+      powerManager.on('error', (e: Error) => errors.push(e));
+
+      mockClient.emit('reconnected');
+      await new Promise(r => setImmediate(r));
+
+      expect(errors.map(e => e.message)).toEqual(['timeout']);
+    });
+  });
+
   describe('several connections', () => {
     it('keeps a state for each connection and reports which one changed', () => {
       const spy = jest.fn();
