@@ -4,7 +4,7 @@ This guide covers how to test the jmri-client library with a real JMRI instance.
 
 ## Prerequisites
 
-1. **JMRI Installation**: JMRI 5.x running on your network
+1. **JMRI Installation**: JMRI 5.19 or later running on your network
 2. **WebServer Enabled**: In JMRI Preferences → Web Server, ensure WebServer is enabled (default port 12080)
 3. **DCC System**: Connected and configured in JMRI
 4. **Test Locomotive**: A locomotive configured in your DCC system (note its address)
