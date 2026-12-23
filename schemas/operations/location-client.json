@@ -1,0 +1,41 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/operations/location-client.json",
+    "title": "jmri-json-location-client-message",
+    "type": "object",
+    "description": "Schema data object in message from client to JMRI for type \"location\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Operations id of the location being requested; required except when PUTing a location"
+        },
+        "userName": {
+            "type": "string",
+            "description": "Operations name of the location being requested; required if PUTing a location"
+        },
+        "comment": {
+            "type": "string",
+            "description": "Freeform comment concerning location"
+        },
+        "reporter": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "The system name of the reporter for this location"
+        }
+    },
+    "additionalProperties": false,
+    "anyOf": [
+        {
+            "required": [
+                "name"
+            ]
+        },
+        {
+            "required": [
+                "userName"
+            ]
+        }
+    ]
+}

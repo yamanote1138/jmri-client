@@ -1,0 +1,27 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/schema/type-server.json",
+    "title": "jmri-json-type-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"type\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Name of the type"
+        },
+        "client": {
+            "type": "boolean",
+            "description": "\"true\" if type is allowed type from client; \"false\" otherwise"
+        },
+        "server": {
+            "type": "boolean",
+            "description": "\"true\" if type is allowed type from server; \"false\" otherwise"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "client",
+        "server"
+    ]
+}

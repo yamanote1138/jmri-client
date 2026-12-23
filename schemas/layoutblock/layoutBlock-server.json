@@ -1,0 +1,105 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/layoutblock/layoutBlock-server.json",
+    "title": "jmri-json-layoutBlock-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"layoutBlock\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "System name of the layoutBlock"
+        },
+        "userName": {
+            "type": "string",
+            "description": "User name of the layoutBlock"
+        },
+        "comment": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "Comment for the layoutBlock"
+        },
+        "properties": {
+            "type": "array",
+            "description": "NamedBean properties of the layoutBlock; each item has a single key, the property name, with the value as a string or null",
+            "items": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "additionalProperties": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            }
+        },
+        "state": {
+            "type": "integer",
+            "description": "The state of the layoutBlock"
+        },
+        "block": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "Name of underlying block"
+        },
+        "memory": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "Name of memory for block"
+        },
+        "occupancySensor": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "Name of occupancy sensor for block"
+        },
+        "occupiedSense": {
+            "type": "integer",
+            "description": "State of occupancy sensor for block"
+        },
+        "blockColor": {
+            "type": "string",
+            "description": "Color of block on panel"
+        },
+        "trackColor": {
+            "type": "string",
+            "description": "Color of track in block on panel"
+        },
+        "occupiedColor": {
+            "type": "string",
+            "description": "Color of track in block on panel when occupied"
+        },
+        "extraColor": {
+            "type": "string",
+            "description": "Extra color in block on panel"
+        },
+        "useExtraColor": {
+            "type": "boolean",
+            "description": "\"true\" is extra colors are to be used; \"false\" otherwise"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "userName",
+        "comment",
+        "state",
+        "block",
+        "memory",
+        "occupancySensor",
+        "occupiedSense",
+        "blockColor",
+        "trackColor",
+        "occupiedColor",
+        "extraColor",
+        "useExtraColor",
+        "properties"
+    ]
+}

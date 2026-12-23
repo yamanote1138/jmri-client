@@ -1,0 +1,31 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/time/time-server.json",
+    "title": "jmri-json-time-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"time\"",
+    "properties": {
+        "time": {
+            "type": "string",
+            "description": "Reported time in ISO 8601 format"
+        },
+        "rate": {
+            "type": "number",
+            "description": "Fast clock rate"
+        },
+        "state": {
+            "type": "integer",
+            "description": "The state of the fast clock",
+            "enum": [
+                2,
+                4
+            ]
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "time",
+        "rate",
+        "state"
+    ]
+}

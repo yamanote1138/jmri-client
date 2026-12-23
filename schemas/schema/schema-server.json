@@ -1,0 +1,27 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/schema/schema-server.json",
+    "title": "jmri-json-schema-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"schema\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Name of type for which schema was requested"
+        },
+        "server": {
+            "type": "boolean",
+            "description": "True if schema is for message from server, false if schema is for message from client"
+        },
+        "schema": {
+            "$ref": "https://json-schema.org/draft/2020-12/schema#",
+            "description": "A JSON Schema for the type of message requested"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "server",
+        "schema"
+    ]
+}

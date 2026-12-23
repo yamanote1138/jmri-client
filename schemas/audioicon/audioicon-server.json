@@ -1,0 +1,31 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/audioicon/audioicon-server.json",
+    "title": "jmri-json-audioicon-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"audioicon\"",
+    "properties": {
+        "identity": {
+            "type": "integer",
+            "description": "The identity of the audio icon"
+        },
+        "command": {
+            "type": "string",
+            "description": "What the client should do with the sound",
+            "enum": [
+                "None",
+                "Play",
+                "Stop"
+            ]
+        },
+        "playNumLoops": {
+            "type": "integer",
+            "description": "The number of times to play the sound, or -1 to play it continuously. Not present if command is None."
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "identity",
+        "command"
+    ]
+}

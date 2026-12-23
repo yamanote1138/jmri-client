@@ -1,0 +1,63 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/audio/audio-server.json",
+    "title": "jmri-json-audio-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"audio\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "System name of the audio"
+        },
+        "userName": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "User name of the audio"
+        },
+        "comment": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "Comment for the audio"
+        },
+        "properties": {
+            "type": "array",
+            "description": "NamedBean properties of the audio; each item has a single key, the property name, with the value as a string or null",
+            "items": {
+                "type": "object",
+                "minProperties": 1,
+                "maxProperties": 1,
+                "additionalProperties": {
+                    "type": [
+                        "string",
+                        "null"
+                    ]
+                }
+            }
+        },
+        "state": {
+            "type": "integer",
+            "description": "The state of the audio source: 0 if it hasn't played or stopped yet, 16 if stopped, 17 if playing",
+            "enum": [
+                0,
+                16,
+                17
+            ]
+        },
+        "playNumLoops": {
+            "type": "integer",
+            "description": "Only sent while playing: how many times the source loops; -1 means forever"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "userName",
+        "comment",
+        "state",
+        "properties"
+    ]
+}

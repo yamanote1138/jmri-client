@@ -1,0 +1,37 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/operations/carType-server.json",
+    "title": "jmri-json-carType-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for operations type \"carType\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Name of car type"
+        },
+        "cars": {
+            "type": "array",
+            "description": "The cars using this type",
+            "items": {
+                "$ref": "car-server.json"
+            }
+        },
+        "locations": {
+            "type": "array",
+            "description": "The locations using this type",
+            "items": {
+                "$ref": "location-server.json"
+            }
+        },
+        "rename": {
+            "type": "string",
+            "description": "Old name of type if just renamed"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name",
+        "cars",
+        "locations"
+    ]
+}

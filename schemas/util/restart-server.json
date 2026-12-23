@@ -1,0 +1,17 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/util/restart-server.json",
+    "title": "jmri-json-restart-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"restart\"",
+    "properties": {
+        "restartRequired": {
+            "type": "boolean",
+            "description": "True if a connection was created, changed or removed since JMRI started"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "restartRequired"
+    ]
+}

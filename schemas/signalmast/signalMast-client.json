@@ -1,0 +1,40 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/signalmast/signalMast-client.json",
+    "title": "jmri-json-signalMast-client-message",
+    "type": "object",
+    "description": "Schema data object in message from client to JMRI for type \"signalMast\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "System name of the signalMast"
+        },
+        "userName": {
+            "type": "string",
+            "description": "If present, set the user name of the signalMast"
+        },
+        "comment": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "If present, set the comment for the signalMast; null clears it"
+        },
+        "state": {
+            "type": "string",
+            "description": "If present, set the aspect of the signalMast, or \"Held\" to hold it"
+        },
+        "lit": {
+            "type": "boolean",
+            "description": "If present, set whether the signalMast is lit"
+        },
+        "held": {
+            "type": "boolean",
+            "description": "If present, set whether the signalMast is held"
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name"
+    ]
+}

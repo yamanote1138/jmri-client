@@ -1,0 +1,51 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/util/networkService-server.json",
+    "title": "jmri-json-networkService-server-message",
+    "type": "object",
+    "description": "Data portion of message from JMRI to client for type \"networkService\"; may contain additional service-specific properties",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "mDNS type of service"
+        },
+        "userName": {
+            "type": "string",
+            "description": "mDNS name of service"
+        },
+        "port": {
+            "type": "integer",
+            "description": "Network port service is running on"
+        },
+        "type": {
+            "type": "string",
+            "description": "mDNS type of service"
+        },
+        "version": {
+            "type": "string",
+            "description": "JMRI complete version including build stamps"
+        },
+        "jmri": {
+            "type": "string",
+            "description": "JMRI simple version"
+        },
+        "json": {
+            "type": "string",
+            "description": "Default JSON service version supported by service if present"
+        },
+        "node": {
+            "type": "string",
+            "description": "Name of JMRI node"
+        }
+    },
+    "additionalProperties": true,
+    "required": [
+        "name",
+        "userName",
+        "port",
+        "type",
+        "version",
+        "jmri",
+        "node"
+    ]
+}

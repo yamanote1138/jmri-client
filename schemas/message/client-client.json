@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/message/client-client.json",
+    "title": "jmri-json-client-client-message",
+    "type": "object",
+    "description": "Schema data object in message from client to JMRI for type \"client\"",
+    "properties": {
+        "client": {
+            "type": "string",
+            "description": "A token the client can use to subscribe to a message stream"
+        }
+    },
+    "additionalProperties": false
+}

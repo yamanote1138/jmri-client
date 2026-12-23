@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/util/sessionLogin-client.json",
+    "title": "jmri-json-sessionLogin-client-message",
+    "type": "object",
+    "description": "Schema data object in message from client to JMRI for type \"sessionLogin\"",
+    "properties": {
+        "username": {
+            "type": "string",
+            "description": "user name to create a session for"
+        },
+        "password": {
+            "type": "string",
+            "description": "Password - may be empty string but not omitted"
+        }
+    },
+    "additionalProperties": false,
+    "required": ["username", "password"]
+}

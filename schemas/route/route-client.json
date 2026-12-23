@@ -1,0 +1,38 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$id": "https://jmri.org/json/schema/v5/route/route-client.json",
+    "title": "jmri-json-route-client-message",
+    "type": "object",
+    "description": "Schema data object in message from client to JMRI for type \"route\"",
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "System name of the route"
+        },
+        "userName": {
+            "type": "string",
+            "description": "If present, set the user name of the route"
+        },
+        "comment": {
+            "type": [
+                "string",
+                "null"
+            ],
+            "description": "If present, set the comment for the route; null clears it"
+        },
+        "state": {
+            "type": "integer",
+            "description": "If present, 2 (active) or 8 (toggle) sets the route; 0 and 4 do nothing",
+            "enum": [
+                0,
+                2,
+                4,
+                8
+            ]
+        }
+    },
+    "additionalProperties": false,
+    "required": [
+        "name"
+    ]
+}
