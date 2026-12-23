@@ -395,7 +395,7 @@ describe('JmriClient', () => {
       }
     });
 
-    it('should emit throttle:updated event after setThrottleFunction in mock mode', async () => {
+    it('should emit throttle:updated event once JMRI confirms setThrottleFunction in mock mode', async () => {
       const throttleId = await mockClient.acquireThrottle({ address: 3 });
 
       const eventPromise = new Promise((resolve) => {
@@ -407,13 +407,13 @@ describe('JmriClient', () => {
       await mockClient.setThrottleFunction(throttleId, 'F0', true);
 
       const result = await eventPromise;
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         id: throttleId,
         data: { F0: true }
       });
     });
 
-    it('should emit throttle:updated event after setThrottleSpeed in mock mode', async () => {
+    it('should emit throttle:updated event once JMRI confirms setThrottleSpeed in mock mode', async () => {
       const throttleId = await mockClient.acquireThrottle({ address: 3 });
 
       const eventPromise = new Promise((resolve) => {
@@ -425,13 +425,13 @@ describe('JmriClient', () => {
       await mockClient.setThrottleSpeed(throttleId, 0.5);
 
       const result = await eventPromise;
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         id: throttleId,
         data: { speed: 0.5 }
       });
     });
 
-    it('should emit throttle:updated event after setThrottleDirection in mock mode', async () => {
+    it('should emit throttle:updated event once JMRI confirms setThrottleDirection in mock mode', async () => {
       const throttleId = await mockClient.acquireThrottle({ address: 3 });
 
       const eventPromise = new Promise((resolve) => {
@@ -443,7 +443,7 @@ describe('JmriClient', () => {
       await mockClient.setThrottleDirection(throttleId, false);
 
       const result = await eventPromise;
-      expect(result).toEqual({
+      expect(result).toMatchObject({
         id: throttleId,
         data: { forward: false }
       });

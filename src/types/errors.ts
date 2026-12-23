@@ -22,3 +22,24 @@ export class JmriError extends Error {
     this.conflict = data.conflict;
   }
 }
+
+/** Why the client itself refused an operation, before any message reached JMRI */
+export type JmriClientErrorCode =
+  | 'NOT_CONNECTED'
+  | 'THROTTLE_NOT_FOUND'
+  | 'INVALID_SPEED'
+  | 'INVALID_FUNCTION_KEY';
+
+/**
+ * An error raised by the client itself (bad argument, unknown throttle, no connection).
+ * Errors that JMRI reports are `JmriError`.
+ */
+export class JmriClientError extends Error {
+  readonly code: JmriClientErrorCode;
+
+  constructor(code: JmriClientErrorCode, message: string) {
+    super(message);
+    this.name = 'JmriClientError';
+    this.code = code;
+  }
+}

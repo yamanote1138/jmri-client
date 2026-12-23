@@ -6,6 +6,8 @@ import { EventEmitter } from 'eventemitter3';
 import { WebSocketClient } from '../core/websocket-client.js';
 import type { TypedReply, TypedRequest } from '../types/protocol.js';
 import type { ThrottleClient } from '../generated/throttle/throttle-client.js';
+import type { ThrottleServer } from '../generated/throttle/throttle-server.js';
+import { JmriClientError } from '../types/errors.js';
 import {
   ThrottleAcquireOptions,
   ThrottleFunctionKey,
@@ -42,11 +44,18 @@ export class ThrottleManager extends EventEmitter {
   }
 
   /**
-   * Acquire a throttle for a locomotive
+   * Acquire a throttle for a locomotive.
+   * The throttle's state starts from what JMRI reports in its reply (speed, direction, functions).
+   * Acquiring an address this client already holds returns the existing throttle.
    */
   async acquireThrottle(options: ThrottleAcquireOptions): Promise<string> {
-    // Generate a unique throttle name using client ID and address
-    const throttleName = `${this.clientId}-${options.address}`;
+    const existing = this.getThrottleByAddress(options.address, options.prefix);
+    if (existing?.acquired) {
+      return existing.id;
+    }
+
+    // Name the throttle after this client, the connection and the address, so each is unique
+    const throttleName = `${this.clientId}-${options.prefix ? `${options.prefix}-` : ''}${options.address}`;
 
     const response = await this.client.request({
       type: 'throttle',
@@ -61,19 +70,16 @@ export class ThrottleManager extends EventEmitter {
     // JMRI returns the throttle ID in the "throttle" field, or we can use our name
     const throttleId = response.data?.throttle || throttleName;
 
-    if (!throttleId) {
-      throw new Error('Failed to acquire throttle: no throttle ID returned');
-    }
-
-    // Initialize throttle state
     const state: ThrottleState = {
       id: throttleId,
       address: options.address,
       speed: 0,
       forward: true,
       functions: new Map(),
+      prefix: response.data?.prefix ?? options.prefix,
       acquired: true
     };
+    this.applyUpdate(state, response.data);
 
     this.throttles.set(throttleId, state);
     this.emit('throttle:acquired', throttleId);
@@ -87,7 +93,7 @@ export class ThrottleManager extends EventEmitter {
   async releaseThrottle(throttleId: string): Promise<void> {
     const state = this.throttles.get(throttleId);
     if (!state) {
-      throw new Error(`Throttle not found: ${throttleId}`);
+      throw new JmriClientError('THROTTLE_NOT_FOUND', `Throttle not found: ${throttleId}`);
     }
 
     await this.client.request({
@@ -108,11 +114,11 @@ export class ThrottleManager extends EventEmitter {
   async setSpeed(throttleId: string, speed: number): Promise<void> {
     const state = this.throttles.get(throttleId);
     if (!state) {
-      throw new Error(`Throttle not found: ${throttleId}`);
+      throw new JmriClientError('THROTTLE_NOT_FOUND', `Throttle not found: ${throttleId}`);
     }
 
     if (!isValidSpeed(speed)) {
-      throw new Error(`Invalid speed: ${speed}. Must be between 0.0 and 1.0`);
+      throw new JmriClientError('INVALID_SPEED', `Invalid speed: ${speed}. Must be between 0.0 and 1.0`);
     }
 
     const message: TypedRequest<'throttle'> = {
@@ -123,11 +129,9 @@ export class ThrottleManager extends EventEmitter {
       }
     };
 
-    // JMRI doesn't send responses for throttle control commands, just send
+    // JMRI confirms a change by sending the new state back; the state updates then
     this.client.send(message);
 
-    state.speed = speed;
-    this.emit('throttle:updated', throttleId, { speed });
   }
 
   /**
@@ -136,7 +140,7 @@ export class ThrottleManager extends EventEmitter {
   async setDirection(throttleId: string, forward: boolean): Promise<void> {
     const state = this.throttles.get(throttleId);
     if (!state) {
-      throw new Error(`Throttle not found: ${throttleId}`);
+      throw new JmriClientError('THROTTLE_NOT_FOUND', `Throttle not found: ${throttleId}`);
     }
 
     const message: TypedRequest<'throttle'> = {
@@ -147,11 +151,9 @@ export class ThrottleManager extends EventEmitter {
       }
     };
 
-    // JMRI doesn't send responses for throttle control commands, just send
+    // JMRI confirms a change by sending the new state back; the state updates then
     this.client.send(message);
 
-    state.forward = forward;
-    this.emit('throttle:updated', throttleId, { forward });
   }
 
   /**
@@ -160,11 +162,11 @@ export class ThrottleManager extends EventEmitter {
   async setFunction(throttleId: string, functionKey: ThrottleFunctionKey, value: boolean): Promise<void> {
     const state = this.throttles.get(throttleId);
     if (!state) {
-      throw new Error(`Throttle not found: ${throttleId}`);
+      throw new JmriClientError('THROTTLE_NOT_FOUND', `Throttle not found: ${throttleId}`);
     }
 
     if (!isThrottleFunctionKey(functionKey)) {
-      throw new Error(`Invalid function key: ${functionKey}`);
+      throw new JmriClientError('INVALID_FUNCTION_KEY', `Invalid function key: ${functionKey}`);
     }
 
     const message: TypedRequest<'throttle'> = {
@@ -172,11 +174,9 @@ export class ThrottleManager extends EventEmitter {
       data: { throttle: throttleId, [functionKey]: value } as ThrottleClient
     };
 
-    // JMRI doesn't send responses for throttle control commands, just send
+    // JMRI confirms a change by sending the new state back; the state updates then
     this.client.send(message);
 
-    state.functions.set(functionKey, value);
-    this.emit('throttle:updated', throttleId, { [functionKey]: value });
   }
 
   /**
@@ -198,6 +198,18 @@ export class ThrottleManager extends EventEmitter {
    */
   getThrottleState(throttleId: string): ThrottleState | undefined {
     return this.throttles.get(throttleId);
+  }
+
+  /**
+   * Find the throttle this client holds for an address (and connection prefix, if given)
+   */
+  getThrottleByAddress(address: number, prefix?: string): ThrottleState | undefined {
+    for (const state of this.throttles.values()) {
+      if (state.address === address && (prefix === undefined || state.prefix === prefix)) {
+        return state;
+      }
+    }
+    return undefined;
   }
 
   /**
@@ -246,31 +258,32 @@ export class ThrottleManager extends EventEmitter {
       return;
     }
 
-    // Update state from message
-    if (message.data.speed !== undefined) {
-      state.speed = message.data.speed;
-    }
-
-    if (message.data.forward !== undefined) {
-      state.forward = message.data.forward;
-    }
-
-    // Update functions (whatever F-keys JMRI sent, up to F84)
-    for (const [key, value] of Object.entries(message.data)) {
-      if (isThrottleFunctionKey(key) && typeof value === 'boolean') {
-        state.functions.set(key, value);
-      }
-    }
+    this.applyUpdate(state, message.data);
 
     this.emit('throttle:updated', throttleId, message.data);
   }
 
   /**
-   * Handle disconnect - mark all throttles as not acquired
+   * Copy the speed, direction and function states JMRI reported onto a throttle's state
+   */
+  private applyUpdate(state: ThrottleState, data: Partial<ThrottleServer> | undefined): void {
+    if (!data) return;
+    if (data.speed !== undefined) state.speed = data.speed;
+    if (data.forward !== undefined) state.forward = data.forward;
+    for (const [key, value] of Object.entries(data)) {
+      if (isThrottleFunctionKey(key) && typeof value === 'boolean') {
+        state.functions.set(key, value);
+      }
+    }
+  }
+
+  /**
+   * JMRI releases a client's throttles when its connection ends, so none survives a disconnect
    */
   private handleDisconnect(): void {
-    for (const state of this.throttles.values()) {
-      state.acquired = false;
+    for (const throttleId of this.throttles.keys()) {
+      this.emit('throttle:lost', throttleId);
     }
+    this.throttles.clear();
   }
 }

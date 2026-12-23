@@ -5,7 +5,8 @@
 
 export { JmriClient } from './client.js';
 export { WebSocketClient } from './core/websocket-client.js';
-export { JmriError } from './types/errors.js';
+export { JmriError, JmriClientError } from './types/errors.js';
+export type { JmriClientErrorCode } from './types/errors.js';
 export { JmriCompatibilityError, checkCompatibility, parseJmriVersion, MINIMUM_JMRI_VERSION, TESTED_JMRI_VERSION } from './core/compatibility.js';
 export type { CompatibilityResult, CompatibilityStatus, ParsedVersion } from './core/compatibility.js';
 export { SCHEMA_SOURCE } from './generated/source.js';

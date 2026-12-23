@@ -62,6 +62,11 @@ export interface ThrottleState {
   functions: Map<ThrottleFunctionKey, boolean>;
 
   /**
+   * JMRI connection prefix the throttle was acquired on, when known
+   */
+  prefix?: string;
+
+  /**
    * Whether throttle is currently acquired
    */
   acquired: boolean;

@@ -525,6 +525,15 @@ export class JmriClient extends EventEmitter {
   }
 
   /**
+   * Find the throttle this client holds for a locomotive address
+   * @param address - DCC address
+   * @param prefix - Connection prefix, when the address is used on several connections
+   */
+  getThrottleByAddress(address: number, prefix?: string): ThrottleState | undefined {
+    return this.throttleManager.getThrottleByAddress(address, prefix);
+  }
+
+  /**
    * Get all throttle IDs
    */
   getThrottleIds(): string[] {
