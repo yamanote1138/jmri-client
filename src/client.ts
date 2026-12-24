@@ -157,7 +157,18 @@ export class JmriClient extends EventEmitter<EventArgs> {
       return;
     }
 
+    if (this.options.notifications) this.registerForNotifications();
     this.emit('ready');
+  }
+
+  /**
+   * JMRI only sends its own messages to connections that registered as a message client.
+   * Registration lasts for the life of the socket, so this runs on every (re)connect.
+   */
+  private registerForNotifications(): void {
+    this.wsClient.request({ type: 'client', method: 'get' }).catch((error: Error) => {
+      this.emit('debug', `Could not register for notifications: ${error.message}`);
+    });
   }
 
   /**

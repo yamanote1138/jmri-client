@@ -210,7 +210,7 @@ Things to know:
 - The client only sees throttles it acquired itself. It cannot observe a throttle that Dispatcher or LogixNG opened, so report that progress through the state memory.
 - Sensors work the same way for one-shot events: JMRI sends each change, so a short pulse (a beam break) arrives as an `ACTIVE` change followed by an `INACTIVE` change. Keep your own "last seen" time if you need to show it afterwards.
 - JMRI keeps its fast clock in the memories `IMCURRENTTIME` and `IMRATEFACTOR`.
-- JMRI also sends warnings and messages to clients. Listen with `client.on('notification', (n) => console.log(n.type, n.message))`.
+- JMRI also sends warnings and messages to clients (the client registers for them automatically; see the `notifications` option). Listen with `client.on('notification', (n) => console.log(n.type, n.message))`.
 
 ## Roster Search
 

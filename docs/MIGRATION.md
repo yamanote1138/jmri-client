@@ -45,7 +45,7 @@ Version 6 is built on JMRI's JSON schemas. It needs **JMRI 5.19 or later** (see 
 
 - `watchSensors()`, `watchTurnouts()`, `watchLights()`: list and subscribe to every object. `list...` never subscribed, so a client that only listed saw no changes made by anything else.
 - Routes (`getRoute`, `activateRoute`, `toggleRoute`, `listRoutes`, `watchRoutes`, `route:changed`) and memories (`getMemory`, `setMemory`, `listMemories`, `watchMemories`, `memory:changed`).
-- `notification` event for messages JMRI sends on its own.
+- `notification` event for messages JMRI sends on its own. JMRI only delivers them to connections that registered as a message client, so the client registers after every greeting; the `notifications` option (default `true`) turns that off. (6.0.0 never registered, so the event could not fire there; fixed in 6.0.1.)
 - Typed events: `client.on(...)` checks the event name and its arguments.
 
 ### Errors and types

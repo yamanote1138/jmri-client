@@ -84,6 +84,9 @@ export class MockResponseManager {
       case 'hello':
         return { type: 'hello', data: copy(mockData.hello) };
 
+      case 'client':
+        return { type: 'client', data: { client: 'mock-message-client' } };
+
       case 'power':
         return this.getPowerResponse(message);
 

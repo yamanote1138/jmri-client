@@ -123,6 +123,15 @@ export interface JmriClientOptions {
   strictVersion: boolean;
 
   /**
+   * Ask JMRI to send this connection its own messages (default: true).
+   * JMRI only delivers info/success/warning/error messages to connections that have
+   * registered as a message client, so the client registers after every greeting
+   * (JMRI forgets it when the socket drops). Turn this off and the `notification`
+   * event never fires.
+   */
+  notifications: boolean;
+
+  /**
    * Mock mode configuration (default: disabled)
    * Use mock responses instead of a real JMRI server
    */
@@ -152,6 +161,7 @@ export const DEFAULT_CLIENT_OPTIONS: JmriClientOptions = {
   },
   requestTimeout: 10000,
   strictVersion: false,
+  notifications: true,
   mock: {
     enabled: false,
     responseDelay: 50
@@ -170,6 +180,7 @@ export type PartialClientOptions = Partial<{
   heartbeat: Partial<HeartbeatOptions>;
   requestTimeout: number;
   strictVersion: boolean;
+  notifications: boolean;
   mock: Partial<MockOptions>;
 }>;
 
@@ -189,6 +200,7 @@ export function mergeOptions(userOptions?: PartialClientOptions): JmriClientOpti
   if (userOptions.autoConnect !== undefined) options.autoConnect = userOptions.autoConnect;
   if (userOptions.requestTimeout !== undefined) options.requestTimeout = userOptions.requestTimeout;
   if (userOptions.strictVersion !== undefined) options.strictVersion = userOptions.strictVersion;
+  if (userOptions.notifications !== undefined) options.notifications = userOptions.notifications;
 
   if (userOptions.reconnection) {
     options.reconnection = { ...DEFAULT_CLIENT_OPTIONS.reconnection, ...userOptions.reconnection };
