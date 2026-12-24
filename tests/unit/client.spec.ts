@@ -628,6 +628,64 @@ describe('JmriClient notifications', () => {
   });
 });
 
+describe('JmriClient notification registration', () => {
+  const mockOpts = { enabled: true, responseDelay: 0 };
+  const registrations = (spy: jest.SpyInstance) =>
+    spy.mock.calls.filter(([m]) => m.type === 'client' && m.method === 'get');
+
+  it('registers as a message client once per greeting, including after a reconnect', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: mockOpts });
+    const spy = jest.spyOn((client as any).wsClient, 'send');
+    await client.connect();
+    await new Promise(r => setImmediate(r));
+    expect(registrations(spy)).toHaveLength(1);
+
+    // JMRI sends a fresh hello after a reconnect, and forgets the registration with the socket
+    (client as any).wsClient.emit('hello', mockData.hello);
+    expect(registrations(spy)).toHaveLength(2);
+    await client.disconnect();
+  });
+
+  it('does not register when notifications is off', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, notifications: false, mock: mockOpts });
+    const spy = jest.spyOn((client as any).wsClient, 'send');
+    await client.connect();
+    await new Promise(r => setImmediate(r));
+    expect(registrations(spy)).toHaveLength(0);
+    await client.disconnect();
+  });
+
+  it('does not register with a server that strictVersion rejects', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, strictVersion: true, mock: mockOpts });
+    client.on('error', () => {});
+    await client.connect();
+    const spy = jest.spyOn((client as any).wsClient, 'send');
+    (client as any).wsClient.emit('hello', { ...mockData.hello, JMRI: '5.15.7' });
+    expect(registrations(spy)).toHaveLength(0);
+  });
+
+  it('survives a failed registration, reporting it as debug output only', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: mockOpts });
+    const errors = jest.fn();
+    const debug: string[] = [];
+    client.on('error', errors);
+    client.on('debug', m => debug.push(m));
+    jest.spyOn((client as any).wsClient, 'request').mockRejectedValue(new Error('boom'));
+    (client as any).wsClient.emit('hello', mockData.hello);
+    await new Promise(r => setImmediate(r));
+    expect(errors).not.toHaveBeenCalled();
+    expect(debug.some(m => m.includes('boom'))).toBe(true);
+  });
+
+  it('answers the registration in mock mode with a client id', async () => {
+    const client = new JmriClient({ host: 'x', autoConnect: false, mock: mockOpts });
+    await client.connect();
+    const reply = await (client as any).wsClient.requestRaw({ type: 'client', method: 'get' });
+    expect(reply.data.client).toEqual(expect.any(String));
+    await client.disconnect();
+  });
+});
+
 describe('JmriClient error forwarding', () => {
   it('passes on errors from every manager, including throttle and power', () => {
     const client = new JmriClient({ host: 'x', autoConnect: false, mock: { enabled: true, responseDelay: 0 } });

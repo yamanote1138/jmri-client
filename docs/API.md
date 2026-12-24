@@ -25,6 +25,7 @@ const client = new JmriClient({
   },
 
   strictVersion: false,          // true: disconnect from a JMRI older than the supported minimum
+  notifications: true,           // register for JMRI's own messages; false: the `notification` event never fires
   requestTimeout: 10000          // Request timeout in milliseconds
 });
 ```
@@ -60,7 +61,8 @@ client.on('sensor:changed', (name: string, state: SensorState) => { });
 client.on('route:changed', (name: string, state: RouteState) => { });
 client.on('memory:changed', (name: string, value: MemoryValue) => { });
 
-// Messages JMRI sends on its own (warnings, errors, notices)
+// Messages JMRI sends on its own (warnings, errors, notices). JMRI only sends these to connections
+// that registered as a message client; the client does that after every greeting (the `notifications` option, on by default).
 client.on('notification', (n: { message: string; type: 'error' | 'info' | 'success' | 'warning' }) => { });
 
 // Throttle events
